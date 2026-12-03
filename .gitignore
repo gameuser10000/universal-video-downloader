@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+*.spec.bak
+
+# 用户数据 / 隐私（索引库、Cookie、历史、配置）
+indexes/
+cf_cookies.json
+history.json
+ui_config.json
+*.tmp
+
+# 发布产物与随附二进制（放 GitHub Releases，不进仓库）
+release/
+*.exe
+ms-playwright/
+
+# 测试截图
+tests/*.png
+
+# 旧架构遗留的调试脚本（不发布）
+tests/_dbg.py
+tests/_gui_v2_test.py
+tests/_screenshot.py
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

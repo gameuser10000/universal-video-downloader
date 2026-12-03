@@ -1,0 +1,173 @@
+# 通用视频下载器（粘贴网址 → 自动匹配脚本）
+
+把原来分散在 `91md/`、`cableav/`、`porntrex/`、`missav/` 的脚本，收拢成一套「输入网址就自动识别并调用对应脚本」的软件。
+
+> **不想装 Python？** 到本仓库 **Releases** 页下载打包好的 EXE，解压即用。
+> 仓库本身只含源码，不含二进制与浏览器（见下方「从源码运行」）。
+
+## 从源码运行
+
+```bash
+pip install -r requirements.txt
+playwright install chromium      # 浏览器绕过需要
+python gui.py                    # 图形界面（pywebview）
+python cli.py "<网址>" --probe   # 命令行探测
+```
+
+依赖：`requests`、`beautifulsoup4`、`lxml`、`pywebview`、`playwright`、`pyperclip`。
+默认下载目录为用户主目录下的 `videos`，可用环境变量 `VIDEOS_ROOT` 覆盖。
+
+## EXE 版（无需 Python，见 Releases）
+
+Release 压缩包内含：
+
+- `通用视频下载器.exe` —— 双击打开图形界面（无黑色控制台窗口）
+- `通用视频下载器_CLI.exe` —— 命令行版，用法：`通用视频下载器_CLI.exe <网址> --probe`
+- `sites.json` —— 站点规则，可直接用记事本编辑扩展
+- `ffmpeg.exe` / `ffprobe.exe` —— 随程序附带，用于把 TS 无损转成真 MP4
+- `ms-playwright/` —— 随程序附带的 Chromium，供 Cloudflare / 反爬页面浏览器绕过使用（无需另装）
+
+重新打包 GUI：`python -m PyInstaller --noconfirm --clean UniversalDownloader.spec`
+（务必保留 spec 里的 `cf_bypass / playwright` hiddenimports，详见下方注意事项）。
+
+## 用法
+
+### 图形界面（源码方式，需 Python）
+双击 `启动_通用下载器.bat`：
+
+界面分六区：
+1. **网址输入**：支持一次粘贴多个网址（每行一个），批量依次处理；「粘贴剪贴板」一键导入
+2. **匹配结果**：实时显示识别到的站点、适配器、网址类型
+3. **下载选项**：列表页数、分片并发、码率、保存目录
+4. **操作栏**：识别站点 / 探测 / 开始下载 / 停止 / 打开目录 / 站点规则库 / 历史记录 + 进度条
+5. **结果表格**：每个视频一行，显示标题、站点、状态（完成/失败/跳过）、保存位置；双击行打开所在目录
+6. **运行日志**：详细过程输出
+
+推荐流程：先点「探测」确认解析到的条目 → 检查无误后点「开始下载」。下载历史自动保存到 `history.json`。
+
+### 命令行
+```bat
+set PY=C:\Users\25034\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe
+
+:: 探测
+"%PY%" cli.py "https://missav.ws/xxxx" --probe
+
+:: 下载演员页前 3 页
+"%PY%" cli.py "https://www.porntrex.com/models/xxx/" --pages 3 --workers 16
+
+:: m3u8 直链
+"%PY%" cli.py "https://cdn.example.com/v/123/index.m3u8" --quality high
+```
+
+## 工作流程
+
+```
+粘贴网址
+   ↓ normalize_url（补 https、去引号）
+registry.match_site()  ← 内置规则 + sites.json 自定义规则（域名正则）
+   ↓ 返回 site / adapter / referer / origin / CDN 列表
+registry.classify()    ← direct / detail / list / actress / model / search
+   ↓
+extractors.ADAPTERS[adapter]()  ← 把网址解析成统一条目 {title, media_url, ...}
+   ↓
+engine.download_m3u8() / download_direct()  ← 并发分片 / 断点续传 / CDN 轮换 / ffmpeg remux
+   ↓
+E:\videos\<站点>\<标题>.mp4
+```
+
+## 文件结构
+
+| 文件 | 作用 |
+|---|---|
+| `build_exe.ps1` | 打包脚本，生成 `release\` 下的两个 exe |
+| `gui.py` | tkinter 增强图形界面：批量网址、结果表格、进度条、历史、规则管理 |
+| `cli.py` | 命令行入口 |
+| `core.py` | 调度层：匹配→解析→下载，CLI 与 GUI 共用 |
+| `registry.py` | 站点规则表 + URL 路由器（域名正则匹配、类型判定） |
+| `extractors.py` | 站点适配器：maccms / wordpress / kvs / missav / generic |
+| `engine.py` | 下载引擎：m3u8 并发分片、CDN 轮换、低码率选流、ffmpeg remux、mp4 断点续传；`Client` 在 403/challenge 时自动切浏览器兜底 |
+| `cf_bypass.py` | 浏览器绕过：Playwright + 指纹伪装 + CF/Turnstile challenge 等待 + Cookie 回传；三模式 auto/force/off |
+| `sites.json` | 自定义站点规则（追加即可，无需改代码） |
+| `tests/` | 冒烟测试 + 端到端测试（本地 fixture，不依赖外网） |
+
+## Cloudflare / 反爬绕过
+
+受 Cloudflare / Turnstile / 反爬验证保护的站点（如 missav），普通 HTTP 请求常返回
+403 或 challenge 页面。软件内置浏览器自动化兜底：
+
+- **流程**：普通请求 → 命中 403/429/503 或 challenge 页 → 自动用带指纹伪装的
+  Chromium 打开同一网址 → 等待验证通过 → 把页面 HTML 与 Cookie（含 `cf_clearance`）
+  回传给下载会话 → 后续分片/直链继续走高性能 requests。
+- **三种模式**：
+  - `自动`（默认）：只在被拦截时启用浏览器，日常站点零额外开销。
+  - `强制`：所有网页解析都走浏览器，适合 CF 规则严格、普通请求直接 403 的站点。
+  - `关闭`：完全不启动浏览器。
+- **图形界面**：下载选项区「绕过」处的 自动 / 强制 / 关闭 三态按钮。
+- **命令行**：`--browser auto|force|off`，例如
+  `通用视频下载器_CLI.exe "https://missav.ws/xxxx" --probe --browser force`
+- **环境变量**：`CF_BYPASS_MODE=force`、`CF_HEADLESS=0`（用有头浏览器）、
+  `CF_PROXY=http://host:port`、`CF_WAIT_MS=45000`、`CF_COOKIE_FILE=路径`。
+- **Cookie 复用**：验证通过后保存到 `cf_cookies.json`，下次运行自动带上，减少重复验证。
+- **浏览器**：release 目录随附 `ms-playwright/`，整包拷走即可用；源码运行时若缺浏览器，
+  执行一次 `playwright install chromium`。
+- **重新打包务必保留绕过模块**：GUI 用 `UniversalDownloader.spec` 打包，
+  该 spec 的 `hiddenimports` 必须包含 `cf_bypass / playwright / playwright.sync_api`
+  且执行了 `collect_all('playwright')`；漏掉会导致 exe 里 `import cf_bypass` 静默失败、
+  missav 等 CF 站点全部退化成 HTTP 403。engine.py 已改为顶层 import cf_bypass 以便静态分析发现，
+  但 spec 的 hiddenimports 仍需保留（PYZ 里的模块名已验证）。
+- **浏览器 Worker 复用**：`cf_bypass` 用一个常驻后台线程持有 Playwright + 复用浏览器实例，
+  所有绕过请求串行排队、每次只 new_context。这样并发补年份/建索引时不会因反复新建 Chromium
+  触发 CF 风控（旧版每个请求新建浏览器，高并发下大量 403）。带 Cookie 失败会自动无 Cookie 重试，
+  避免污染 Cookie 导致误判挑战。
+- **禁止双开**：GUI 启动时有命名互斥体，重复打开会提示并退出。双开会让两个进程同时读写同一
+  索引文件，`os.replace` 竞争导致 `WinError 5 拒绝访问`。索引保存已用唯一临时名 + 重试加固。
+- **年份补全报错排查**：若仍见 `[并发插值标年份] #N 探测失败: HTTP 403`，
+  先确认没有第二个下载器进程在运行，删除 `cf_cookies.json` 后再试（污染 Cookie 会自愈）。
+- **关闭即真正退出**：GUI 注册了窗口 closing 事件，关窗时取消后台任务、关闭浏览器 Worker，
+  并强制结束进程，避免 pywebview(edgechromium) 关窗后 Python 进程/后台线程残留成僵尸进程。
+
+## 内置站点
+
+| 站点 | 适配器 | 说明 |
+|---|---|---|
+| missav.ws/.com/... | missav | 解 packed JS 取 m3u8，surrit CDN 轮换；CF 拦截需先过浏览器验证 |
+| 91md.me/... | maccms | 苹果CMS，API 搜索优先，player_aaaa 解析 |
+| cableav.video | wordpress | Vidorev，抓 `/info-N.html` 详情页的 mp4 |
+| porntrex.com | kvs | KVS，模型页翻页抓 `/video/` 详情页 mp4 |
+| 其它任意站点 | generic | 从页面提取 player_aaaa / video_url / `<video src>` / 裸 m3u8·mp4 链接；列表页抓同域详情页逐个解析 |
+
+## 新增站点（不写代码）
+
+编辑 `sites.json`，往 `sites` 数组里加一项：
+
+```json
+{
+  "site": "新站名",
+  "domain": "(?:^|\\.)newsite\\.com$",
+  "adapter": "generic",
+  "referer": "https://newsite.com/",
+  "origin": "",
+  "cdns": [],
+  "note": "说明文字",
+  "patterns": {"detail": "/video/", "list": "/list/"}
+}
+```
+
+`adapter` 可选：`generic`（通用提取，多数站够用）、`maccms`、`wordpress`、`kvs`、`missav`。
+`patterns` 用于判定网址类型，不填则用通用启发式规则。
+
+## 与原脚本的关系
+
+- 原目录（`91md/`、`cableav/`、`porntrex/`、`missav/`、`通用工具/`）保留不动，可继续单独使用
+- 本软件复用了原脚本里已验证的解析思路（player_aaaa、packed JS、surrit CDN、ffmpeg 容错 remux），但把重复的下载代码合并成一套参数化引擎
+- missav 的本地年份索引下载（`download_from_index.py`，零 CF 零搜索）仍走原脚本，因为它依赖已建好的 `year_index/`
+
+## 测试
+
+```bat
+"%PY%" tests\_smoke_test.py
+"%PY%" tests\_gui_test.py
+"%PY%" tests\_e2e_test.py
+```
+
+端到端测试会起本地 HTTP fixture 服务器，覆盖：详情页 mp4 直链下载、m3u8 分片下载+remux、探测模式（只解析不下载）。

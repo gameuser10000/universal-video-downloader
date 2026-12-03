@@ -1,0 +1,1454 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>通用视频下载器</title>
+<style>
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --font-mono: "Cascadia Mono", "SF Mono", Consolas, monospace;
+    --radius-card: 22px;
+    --radius-md: 14px;
+    --radius-sm: 10px;
+    --radius-pill: 999px;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* ================= DARK THEME (Apple macOS Dark Glass) ================= */
+  [data-theme="dark"] {
+    --bg: #07090f;
+    --orb-1: rgba(56, 130, 246, 0.26);
+    --orb-2: rgba(139, 92, 246, 0.22);
+    --orb-3: rgba(14, 165, 233, 0.18);
+    --glass-bg: rgba(20, 24, 36, 0.56);
+    --glass-bg-strong: rgba(24, 29, 44, 0.72);
+    --glass-bg-hover: rgba(30, 36, 54, 0.68);
+    --glass-input: rgba(10, 13, 21, 0.62);
+    --glass-border: rgba(255, 255, 255, 0.11);
+    --glass-border-hover: rgba(255, 255, 255, 0.20);
+    --inner-glow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+    --card-shadow: 0 20px 48px -20px rgba(0, 0, 0, 0.65);
+    --text: #f3f6fc;
+    --text-sub: #a0abc2;
+    --text-muted: #6c7790;
+    --accent: #3b82f6;
+    --accent-2: #60a5fa;
+    --accent-glow: rgba(59, 130, 246, 0.38);
+    --sec-bg: rgba(255, 255, 255, 0.07);
+    --sec-hover: rgba(255, 255, 255, 0.13);
+    --danger: #ef4444;
+    --danger-soft: rgba(239, 68, 68, 0.18);
+    --success: #34d399;
+    --success-soft: rgba(52, 211, 153, 0.16);
+    --warning: #fbbf24;
+    --warning-soft: rgba(251, 191, 36, 0.16);
+    --info: #60a5fa;
+    --info-soft: rgba(96, 165, 250, 0.16);
+    --purple: #c084fc;
+    --purple-soft: rgba(192, 132, 252, 0.16);
+    --cyan: #22d3ee;
+    --cyan-soft: rgba(34, 211, 238, 0.16);
+    --row-hover: rgba(255, 255, 255, 0.05);
+    --row-active: rgba(59, 130, 246, 0.18);
+    --divider: rgba(255, 255, 255, 0.07);
+    --track: rgba(255, 255, 255, 0.09);
+    --scroll: rgba(255, 255, 255, 0.16);
+    --scroll-hover: rgba(255, 255, 255, 0.28);
+  }
+
+  /* ================= LIGHT THEME (Apple macOS Light Glass) ================= */
+  [data-theme="light"] {
+    --bg: #edf1f8;
+    --orb-1: rgba(59, 130, 246, 0.24);
+    --orb-2: rgba(168, 85, 247, 0.20);
+    --orb-3: rgba(244, 114, 182, 0.18);
+    --glass-bg: rgba(255, 255, 255, 0.62);
+    --glass-bg-strong: rgba(255, 255, 255, 0.80);
+    --glass-bg-hover: rgba(255, 255, 255, 0.78);
+    --glass-input: rgba(255, 255, 255, 0.72);
+    --glass-border: rgba(255, 255, 255, 0.85);
+    --glass-border-hover: rgba(37, 99, 235, 0.30);
+    --inner-glow: inset 0 1.5px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(15, 23, 42, 0.04);
+    --card-shadow: 0 18px 40px -20px rgba(30, 41, 59, 0.18), 0 2px 6px rgba(15, 23, 42, 0.04);
+    --text: #0f172a;
+    --text-sub: #475569;
+    --text-muted: #7b889c;
+    --accent: #0071e3;
+    --accent-2: #3b82f6;
+    --accent-glow: rgba(0, 113, 227, 0.28);
+    --sec-bg: rgba(15, 23, 42, 0.055);
+    --sec-hover: rgba(15, 23, 42, 0.10);
+    --danger: #dc2626;
+    --danger-soft: rgba(220, 38, 38, 0.12);
+    --success: #059669;
+    --success-soft: rgba(5, 150, 105, 0.12);
+    --warning: #d97706;
+    --warning-soft: rgba(217, 119, 6, 0.12);
+    --info: #0071e3;
+    --info-soft: rgba(0, 113, 227, 0.12);
+    --purple: #7c3aed;
+    --purple-soft: rgba(124, 58, 237, 0.12);
+    --cyan: #0891b2;
+    --cyan-soft: rgba(8, 145, 178, 0.12);
+    --row-hover: rgba(15, 23, 42, 0.04);
+    --row-active: rgba(0, 113, 227, 0.12);
+    --divider: rgba(15, 23, 42, 0.07);
+    --track: rgba(15, 23, 42, 0.09);
+    --scroll: rgba(15, 23, 42, 0.18);
+    --scroll-hover: rgba(15, 23, 42, 0.30);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    transition: background 0.35s var(--ease), color 0.3s var(--ease);
+  }
+
+  /* ================= AMBIENT MESH ORBS (Shows through backdrop-blur) ================= */
+  .ambient {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 0;
+  }
+  .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(90px);
+    opacity: 0.9;
+    animation: floatOrb 18s ease-in-out infinite alternate;
+  }
+  .orb-1 { width: 520px; height: 520px; top: -160px; left: -120px; background: var(--orb-1); }
+  .orb-2 { width: 480px; height: 480px; bottom: -160px; right: -100px; background: var(--orb-2); animation-delay: -6s; }
+  .orb-3 { width: 380px; height: 380px; top: 38%; left: 42%; background: var(--orb-3); animation-delay: -12s; }
+  @keyframes floatOrb {
+    0% { transform: translate(0, 0) scale(1); }
+    100% { transform: translate(36px, -28px) scale(1.08); }
+  }
+
+  /* ================= APP SHELL ================= */
+  .app {
+    position: relative;
+    z-index: 1;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 18px 16px;
+    gap: 14px;
+  }
+
+  /* ================= GLASS CARD BASE ================= */
+  .bento-card {
+    background: var(--glass-bg);
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    border-radius: var(--radius-card);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--inner-glow), var(--card-shadow);
+    transition: border-color 0.25s var(--ease), background 0.25s var(--ease), transform 0.25s var(--ease);
+  }
+  .bento-card:hover {
+    border-color: var(--glass-border-hover);
+  }
+
+  /* ================= TOP FLOATING GLASS BAR ================= */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    border-radius: 20px;
+    flex-shrink: 0;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+  }
+  .brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #3b82f6 0%, #6366f1 55%, #8b5cf6 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 18px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.45);
+    color: #fff;
+    font-size: 14px;
+  }
+  .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand-sub { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+
+  .nav-pills {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--sec-bg);
+    border: 1px solid var(--divider);
+  }
+  .nav-pill {
+    border: none;
+    background: transparent;
+    color: var(--text-sub);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    transition: all 0.22s var(--ease);
+  }
+  .nav-pill:hover { color: var(--text); }
+  .nav-pill.active {
+    background: var(--glass-bg-strong);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: var(--inner-glow), 0 4px 14px rgba(0, 0, 0, 0.16);
+  }
+  .pill-count {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: var(--radius-pill);
+    background: var(--sec-bg);
+    color: var(--text-muted);
+  }
+  .nav-pill.active .pill-count {
+    background: var(--info-soft);
+    color: var(--info);
+  }
+
+  .top-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    background: var(--sec-bg);
+    border: 1px solid var(--divider);
+    font-size: 12px;
+    color: var(--text-sub);
+    max-width: 240px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--success);
+    box-shadow: 0 0 10px var(--success);
+    flex-shrink: 0;
+  }
+  .dot.busy { background: var(--accent); box-shadow: 0 0 10px var(--accent); animation: pulse 1.2s infinite; }
+  .dot.warn { background: var(--warning); box-shadow: 0 0 10px var(--warning); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  /* ================= BUTTONS & INPUTS ================= */
+  .btn {
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 8px 15px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.2s var(--ease);
+    white-space: nowrap;
+  }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; pointer-events: none; }
+  .btn-primary {
+    background: linear-gradient(180deg, var(--accent-2) 0%, var(--accent) 100%);
+    color: #fff;
+    box-shadow: 0 6px 18px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.35);
+  }
+  .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .btn-secondary {
+    background: var(--sec-bg);
+    color: var(--text);
+    border-color: var(--divider);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+  }
+  .btn-secondary:hover { background: var(--sec-hover); }
+  .btn-danger {
+    background: var(--danger-soft);
+    color: var(--danger);
+    border-color: rgba(239, 68, 68, 0.25);
+  }
+  .btn-danger:hover { background: var(--danger); color: #fff; }
+  .btn-sm { padding: 5px 11px; font-size: 11.5px; }
+
+  .glass-input, .glass-textarea, .glass-select {
+    background: var(--glass-input);
+    color: var(--text);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    padding: 9px 12px;
+    outline: none;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
+    transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+    user-select: text;
+  }
+  .glass-input:focus, .glass-textarea:focus, .glass-select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+  .glass-textarea { resize: none; line-height: 1.5; }
+  .glass-select { font-family: var(--font-sans); cursor: pointer; padding: 6px 11px; }
+  .glass-select option { background: #141824; color: #f3f6fc; }
+  [data-theme="light"] .glass-select option { background: #ffffff; color: #0f172a; }
+
+  .seg-group {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--glass-input);
+    border: 1px solid var(--divider);
+  }
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-sub);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    transition: all 0.2s var(--ease);
+  }
+  .seg-btn.active {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 3px 10px var(--accent-glow);
+  }
+
+  /* ================= PAGES CONTAINER ================= */
+  .pages {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+  }
+  .page {
+    display: none;
+    height: 100%;
+    flex-direction: column;
+    gap: 14px;
+    animation: fadeIn 0.24s var(--ease);
+  }
+  .page.active { display: flex; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* ================= BENTO GRIDS ================= */
+  .bento-top-grid {
+    display: grid;
+    grid-template-columns: 7fr 5fr;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+  .bento-bottom-grid {
+    display: grid;
+    grid-template-columns: 7fr 5fr;
+    gap: 14px;
+    flex: 1;
+    min-height: 0;
+  }
+  .bento-pad { padding: 16px 18px; display: flex; flex-direction: column; min-height: 0; }
+
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+  }
+  .card-title { font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
+  .card-sub { font-size: 11.5px; color: var(--text-muted); margin-left: 8px; font-weight: 400; }
+
+  .badge-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+  }
+  .badge-info { background: var(--info-soft); color: var(--info); }
+  .badge-purple { background: var(--purple-soft); color: var(--purple); }
+  .badge-cyan { background: var(--cyan-soft); color: var(--cyan); }
+  .badge-note { font-size: 11.5px; color: var(--text-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+
+  /* Right Controls Bento */
+  .opt-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.3fr;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+  .dir-row { display: flex; gap: 6px; align-items: center; margin-bottom: 12px; }
+  .dir-row .glass-input { flex: 1; min-width: 0; padding: 7px 10px; font-size: 12px; }
+  .act-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  /* Progress Bento Strip */
+  .stats-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 18px;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+  .stat-chips { display: flex; align-items: center; gap: 10px; }
+  .stat-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+    background: var(--sec-bg);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .stat-chip.ok { background: var(--success-soft); color: var(--success); }
+  .stat-chip.fail { background: var(--danger-soft); color: var(--danger); }
+  .stat-chip.skip { color: var(--text-muted); }
+
+  .prog-area { display: flex; align-items: center; gap: 12px; flex: 1; max-width: 440px; }
+  .prog-track {
+    flex: 1;
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background: var(--track);
+    overflow: hidden;
+  }
+  .prog-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: var(--radius-pill);
+    background: linear-gradient(90deg, var(--accent) 0%, #818cf8 100%);
+    box-shadow: 0 0 12px var(--accent-glow);
+    transition: width 0.25s var(--ease);
+  }
+  .prog-text { font-family: var(--font-mono); font-size: 12px; font-weight: 700; min-width: 68px; text-align: right; }
+
+  /* ================= TABLES ================= */
+  .table-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--divider);
+    background: var(--glass-input);
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(18px);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    text-align: left;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--divider);
+  }
+  tbody td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--divider);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 260px;
+  }
+  tbody tr { cursor: pointer; transition: background 0.15s; }
+  tbody tr:hover { background: var(--row-hover); }
+  tbody tr.selected { background: var(--row-active); }
+
+  .st-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: var(--radius-pill);
+  }
+  .st-ok { background: var(--success-soft); color: var(--success); }
+  .st-fail { background: var(--danger-soft); color: var(--danger); }
+  .st-skip { background: var(--sec-bg); color: var(--text-muted); }
+  .st-pending { background: var(--info-soft); color: var(--info); }
+
+  /* ================= TERMINAL LOG ================= */
+  .log-box {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--divider);
+    background: var(--glass-input);
+    padding: 10px 12px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.55;
+    user-select: text;
+  }
+  .log-line { white-space: pre-wrap; word-break: break-all; }
+  .log-ok { color: var(--success); }
+  .log-err { color: var(--danger); }
+  .log-warn { color: var(--warning); }
+  .log-info { color: var(--info); }
+  .log-muted { color: var(--text-muted); }
+
+  /* ================= ACTOR INDEX BENTO PAGE ================= */
+  .idx-top-row {
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .idx-top-row textarea { flex: 1; height: 62px; }
+  .idx-top-btns { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+  .idx-top-btns-r1 { display: flex; gap: 6px; }
+
+  .idx-main-grid {
+    display: grid;
+    grid-template-columns: 310px 1fr;
+    gap: 14px;
+    flex: 1;
+    min-height: 0;
+  }
+  .actor-list {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-right: 2px;
+  }
+  .actor-item {
+    padding: 11px 13px;
+    border-radius: var(--radius-md);
+    background: var(--sec-bg);
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.2s var(--ease);
+  }
+  .actor-item:hover { background: var(--sec-hover); border-color: var(--glass-border); }
+  .actor-item.active {
+    background: var(--row-active);
+    border-color: var(--accent);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.16);
+  }
+  .actor-item-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .actor-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .actor-site { font-size: 10.5px; padding: 2px 7px; border-radius: var(--radius-pill); background: var(--info-soft); color: var(--info); font-weight: 600; }
+  .actor-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 7px; font-size: 11px; color: var(--text-muted); }
+  .mini-track { height: 4px; border-radius: 99px; background: var(--track); margin-top: 6px; overflow: hidden; }
+  .mini-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--success)); border-radius: 99px; }
+
+  .idx-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .idx-toolbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .live-bar {
+    margin-top: 8px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ================= TOAST ================= */
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(24px);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--inner-glow), 0 14px 34px rgba(0, 0, 0, 0.35);
+    color: var(--text);
+    padding: 10px 18px;
+    border-radius: var(--radius-pill);
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.25s var(--ease);
+    z-index: 999;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ================= CUSTOM SCROLLBAR ================= */
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--scroll-hover); }
+</style>
+</head>
+<body>
+  <div class="ambient">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <div class="app">
+    <!-- TOP FLOATING APPLE GLASS BAR -->
+    <header class="bento-card topbar">
+      <div class="brand">
+        <div class="brand-icon">▶</div>
+        <div>
+          <div class="brand-name">通用视频下载器</div>
+          <div class="brand-sub">Apple Bento · 智能嗅探与演员索引</div>
+        </div>
+      </div>
+
+      <nav class="nav-pills">
+        <button class="nav-pill active" data-page="download" onclick="switchPage('download')">
+          下载工作台
+        </button>
+        <button class="nav-pill" data-page="indexes" onclick="switchPage('indexes')">
+          演员索引库 <span class="pill-count" id="nav-idx-cnt">0</span>
+        </button>
+        <button class="nav-pill" data-page="sites" onclick="switchPage('sites')">
+          站点规则 <span class="pill-count" id="nav-sites-cnt">0</span>
+        </button>
+        <button class="nav-pill" data-page="history" onclick="switchPage('history')">
+          下载历史 <span class="pill-count" id="nav-hist-cnt">0</span>
+        </button>
+      </nav>
+
+      <div class="top-right">
+        <div class="status-pill" title="当前运行状态">
+          <span class="dot" id="status-dot"></span>
+          <span id="status-text">就绪</span>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="theme-btn" onclick="cycleTheme()">◐ 跟随系统</button>
+      </div>
+    </header>
+
+    <main class="pages">
+      <!-- ==================== PAGE 1: DOWNLOAD BENTO ==================== -->
+      <section class="page active" id="page-download">
+        <div class="bento-top-grid">
+          <!-- Left Input Bento -->
+          <div class="bento-card bento-pad">
+            <div class="card-head">
+              <div>
+                <span class="card-title">粘贴视频链接</span>
+                <span class="card-sub">多行批量 · Ctrl+Enter 快速下载</span>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button class="btn btn-secondary btn-sm" onclick="pasteUrls()">粘贴</button>
+                <button class="btn btn-secondary btn-sm" onclick="detectUrl(false)">识别站点</button>
+                <button class="btn btn-secondary btn-sm" onclick="clearUrls()">清空</button>
+              </div>
+            </div>
+            <textarea id="dl-urls" class="glass-textarea" rows="3"
+              placeholder="在此粘贴一个或多个视频链接（视频页 / 列表页 / 演员页 / m3u8 直链），每行一个…"></textarea>
+            <div class="badge-row">
+              <span class="badge badge-info" id="b-site">站点: 等待输入</span>
+              <span class="badge badge-purple" id="b-adapter">适配器: —</span>
+              <span class="badge badge-cyan" id="b-kind">类型: —</span>
+              <span class="badge-note" id="b-note">粘贴任意链接后自动匹配对应下载规则</span>
+            </div>
+          </div>
+
+          <!-- Right Controls Bento -->
+          <div class="bento-card bento-pad">
+            <div class="card-head">
+              <span class="card-title">下载参数与操作</span>
+            </div>
+            <div class="opt-grid">
+              <div class="field">
+                <label>列表页数</label>
+                <input id="opt-pages" class="glass-input" value="全部" />
+              </div>
+              <div class="field">
+                <label>分片并发</label>
+                <input id="opt-workers" class="glass-input" value="32" />
+              </div>
+              <div class="field">
+                <label>默认画质</label>
+                <div class="seg-group">
+                  <button class="seg-btn active" data-q="low" onclick="setQuality('low')">Low</button>
+                  <button class="seg-btn" data-q="high" onclick="setQuality('high')">High</button>
+                </div>
+              </div>
+            </div>
+            <div class="dir-row">
+              <input id="opt-outdir" class="glass-input" placeholder="保存目录" />
+              <button class="btn btn-secondary btn-sm" onclick="pickDir()">浏览</button>
+              <button class="btn btn-secondary btn-sm" onclick="openDir()">打开</button>
+            </div>
+            <div class="act-bar">
+              <button class="btn btn-primary" id="btn-dl" onclick="startDownload(true)">▶ 开始下载</button>
+              <button class="btn btn-secondary" id="btn-probe" onclick="startDownload(false)">◎ 仅探测</button>
+              <button class="btn btn-danger" id="btn-stop" onclick="stopDownload()" disabled>■ 停止</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Middle Progress Bento Strip -->
+        <div class="bento-card stats-strip">
+          <div class="stat-chips">
+            <span class="stat-chip ok" id="st-ok">完成 0</span>
+            <span class="stat-chip skip" id="st-skip">跳过 0</span>
+            <span class="stat-chip fail" id="st-fail">失败 0</span>
+          </div>
+          <div class="prog-area">
+            <div class="prog-track"><div class="prog-fill" id="dl-prog-fill"></div></div>
+            <div class="prog-text" id="dl-prog-text">0 / 0</div>
+          </div>
+        </div>
+
+        <!-- Bottom Split Bento: Results + Terminal Log -->
+        <div class="bento-bottom-grid">
+          <div class="bento-card bento-pad">
+            <div class="card-head">
+              <div>
+                <span class="card-title">解析 / 下载列表</span>
+                <span class="card-sub">双击行打开文件所在目录</span>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th style="width:44px;">#</th><th>标题</th><th style="width:82px;">站点</th><th style="width:88px;">状态</th><th>保存位置</th></tr>
+                </thead>
+                <tbody id="dl-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bento-card bento-pad">
+            <div class="card-head">
+              <span class="card-title">运行日志</span>
+              <div style="display:flex;gap:6px;">
+                <button class="btn btn-secondary btn-sm" onclick="copyLogs()">复制</button>
+                <button class="btn btn-secondary btn-sm" onclick="clearLogs()">清空</button>
+              </div>
+            </div>
+            <div class="log-box" id="log-box"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 2: ACTOR INDEX BENTO ==================== -->
+      <section class="page" id="page-indexes">
+        <!-- Top Batch Input Bento -->
+        <div class="bento-card bento-pad" style="flex-shrink:0;">
+          <div class="card-head">
+            <div>
+              <span class="card-title">演员视频索引库</span>
+              <span class="card-sub">支持一次粘贴多个演员主页链接（每行一个，并发自动翻完所有页；可选「演员名 | 链接」）</span>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="importClipboardIndex()">粘贴网址建库</button>
+          </div>
+          <div class="idx-top-row">
+            <textarea id="idx-urls" class="glass-textarea"
+              placeholder="每行一个演员主页链接，例如：&#10;https://www.porntrex.com/models/kenzie-reeves/"></textarea>
+            <div class="idx-top-btns">
+              <div class="idx-top-btns-r1">
+                <button class="btn btn-secondary btn-sm" onclick="pasteIdxUrls()">粘贴</button>
+                <button class="btn btn-secondary btn-sm" onclick="document.getElementById('idx-urls').value=''">清空</button>
+              </div>
+              <button class="btn btn-primary" id="btn-idx-build" onclick="startBuildIndex()">＋ 并发索引全部页</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Left/Right Bento -->
+        <div class="idx-main-grid">
+          <!-- Left Actor List Bento -->
+          <div class="bento-card bento-pad">
+            <div class="card-head">
+              <span class="card-title">已建演员库</span>
+              <div style="display:flex;gap:5px;">
+                <button class="btn btn-secondary btn-sm" id="btn-idx-upd" onclick="updateSelectedIndex()">↻ 更新</button>
+                <button class="btn btn-secondary btn-sm" id="btn-idx-upd-all" onclick="updateAllIndexes()">全部更新</button>
+                <button class="btn btn-danger btn-sm" id="btn-idx-del" onclick="deleteSelectedIndex()">删</button>
+              </div>
+            </div>
+            <div class="actor-list" id="actor-list"></div>
+          </div>
+
+          <!-- Right Actor Videos Bento -->
+          <div class="bento-card bento-pad">
+            <div class="card-head">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                <span class="card-title" id="cur-actor-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">请选择左侧演员或新建索引</span>
+                <span class="badge badge-info" id="cur-actor-stats"></span>
+              </div>
+            </div>
+
+            <!-- Filter + Quality Toolbar -->
+            <div class="idx-toolbar">
+              <div class="idx-toolbar-group">
+                <select id="idx-year-select" class="glass-select" onchange="onYearFilterChange()">
+                  <option value="all">全部年份</option>
+                </select>
+                <button class="btn btn-secondary btn-sm" id="btn-idx-fill" onclick="startFillDates()">补全年份</button>
+                <button class="btn btn-secondary btn-sm" id="btn-idx-fill-all" onclick="startFillAllDates()">全部补年份</button>
+                <input id="idx-search" class="glass-input" style="padding:6px 11px;width:170px;font-family:var(--font-sans);"
+                  placeholder="搜索视频标题…" oninput="renderIndexItems()" />
+              </div>
+              <div class="idx-toolbar-group">
+                <div class="seg-group">
+                  <button class="seg-btn active" data-q="low" onclick="setQuality('low')">Low</button>
+                  <button class="seg-btn" data-q="high" onclick="setQuality('high')">High</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Action + Progress Toolbar -->
+            <div class="idx-toolbar">
+              <div class="idx-toolbar-group">
+                <button class="btn btn-primary" id="btn-idx-dl" onclick="startDownloadIndex(false)">▶ 一键下载全部</button>
+                <button class="btn btn-secondary" id="btn-idx-retry" onclick="startDownloadIndex(true)">↻ 重试失败</button>
+                <button class="btn btn-secondary" onclick="openActorDir()">打开目录</button>
+                <button class="btn btn-danger" id="btn-idx-stop" onclick="stopIndexTask()" disabled>■ 停止</button>
+              </div>
+              <div class="prog-area" style="max-width:260px;">
+                <div class="prog-track"><div class="prog-fill" id="idx-prog-fill"></div></div>
+                <div class="prog-text" id="idx-prog-text">0 / 0</div>
+              </div>
+            </div>
+
+            <div class="table-wrap" id="idx-table-wrap">
+              <table>
+                <thead>
+                  <tr><th style="width:46px;">#</th><th>视频标题</th><th style="width:94px;">年份/日期</th><th style="width:88px;">状态</th><th>链接 / 本地路径</th></tr>
+                </thead>
+                <tbody id="idx-tbody"></tbody>
+              </table>
+            </div>
+            <div class="live-bar" id="idx-live">粘贴演员主页链接，自动识别总页数并并发建库</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 3: SITES BENTO ==================== -->
+      <section class="page" id="page-sites">
+        <div class="bento-card bento-pad" style="flex:1;">
+          <div class="card-head">
+            <div>
+              <span class="card-title">站点规则库</span>
+              <span class="card-sub">内置规则 + sites.json 自定义规则</span>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-secondary btn-sm" onclick="loadSites()">↻ 刷新规则</button>
+              <button class="btn btn-primary btn-sm" onclick="apiCall('open_sites_file')">✎ 编辑 sites.json</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th style="width:130px;">站点名称</th><th style="width:110px;">适配器</th><th>域名匹配正则</th><th>说明</th></tr>
+              </thead>
+              <tbody id="sites-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 4: HISTORY BENTO ==================== -->
+      <section class="page" id="page-history">
+        <div class="bento-card bento-pad" style="flex:1;">
+          <div class="card-head">
+            <div>
+              <span class="card-title">下载历史</span>
+              <span class="card-sub">双击任意记录一键填入工作台</span>
+            </div>
+            <button class="btn btn-danger btn-sm" onclick="clearHistory()">清空历史</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th style="width:150px;">时间</th><th>网址 / 任务</th><th style="width:76px;">成功</th><th style="width:76px;">跳过</th><th style="width:76px;">失败</th></tr>
+              </thead>
+              <tbody id="hist-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+  const state = {
+    page: 'download',
+    themeMode: 'auto',
+    quality: 'low',
+    selectedIndexId: null,
+    currentIndex: null,
+    yearFilter: 'all',
+    logCursor: 0,
+    indexes: [],
+    filteredItems: [],
+    renderedCount: 0,
+  };
+
+  const STATUS_MAP = {
+    ok: ['st-ok', '● 已完成'],
+    fail: ['st-fail', '● 失败'],
+    skip: ['st-skip', '● 已跳过'],
+    pending: ['st-pending', '◌ 等待中'],
+  };
+
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._tm);
+    t._tm = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  async function apiCall(name, ...args) {
+    if (!window.pywebview || !window.pywebview.api || !window.pywebview.api[name]) return null;
+    try {
+      return await window.pywebview.api[name](...args);
+    } catch (e) {
+      showToast('操作失败: ' + e);
+      return null;
+    }
+  }
+
+  /* ================= THEME (Auto / Dark / Light) ================= */
+  function applyTheme(mode, effective) {
+    state.themeMode = mode;
+    const eff = effective || (mode === 'auto'
+      ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+      : mode);
+    document.documentElement.setAttribute('data-theme', eff);
+    const labels = { auto: '◐ 跟随系统', dark: '🌙 深色', light: '☀ 浅色' };
+    document.getElementById('theme-btn').textContent = labels[mode] || '◐ 跟随系统';
+  }
+
+  async function cycleTheme() {
+    const res = await apiCall('cycle_theme');
+    if (res) applyTheme(res.mode, res.effective);
+  }
+
+  /* ================= NAVIGATION ================= */
+  function switchPage(p) {
+    state.page = p;
+    document.querySelectorAll('.page').forEach(el => el.classList.toggle('active', el.id === 'page-' + p));
+    document.querySelectorAll('.nav-pill').forEach(el => el.classList.toggle('active', el.dataset.page === p));
+    if (p === 'indexes') loadIndexes();
+    if (p === 'sites') loadSites();
+    if (p === 'history') loadHistory();
+  }
+
+  /* ================= QUALITY SEGMENT ================= */
+  function setQuality(q) {
+    state.quality = q;
+    document.querySelectorAll('.seg-btn[data-q]').forEach(b => b.classList.toggle('active', b.dataset.q === q));
+  }
+
+  /* ================= DOWNLOAD WORKBENCH ================= */
+  let detectTimer = null;
+  document.getElementById('dl-urls').addEventListener('input', () => {
+    clearTimeout(detectTimer);
+    detectTimer = setTimeout(() => detectUrl(true), 350);
+  });
+  document.getElementById('dl-urls').addEventListener('keydown', e => {
+    if (e.ctrlKey && e.key === 'Enter') startDownload(true);
+  });
+
+  async function pasteUrls() {
+    const txt = await apiCall('get_clipboard');
+    if (!txt) return;
+    const el = document.getElementById('dl-urls');
+    el.value = el.value.trim() ? (el.value.trim() + '\n' + txt.trim()) : txt.trim();
+    detectUrl(true);
+  }
+
+  function clearUrls() {
+    document.getElementById('dl-urls').value = '';
+    document.getElementById('b-site').textContent = '站点: 等待输入';
+    document.getElementById('b-adapter').textContent = '适配器: —';
+    document.getElementById('b-kind').textContent = '类型: —';
+    document.getElementById('b-note').textContent = '粘贴任意链接后自动匹配对应下载规则';
+  }
+
+  async function detectUrl(silent) {
+    const raw = document.getElementById('dl-urls').value;
+    const res = await apiCall('detect_url', raw, !!silent);
+    if (!res) return;
+    document.getElementById('b-site').textContent = '站点: ' + res.site;
+    document.getElementById('b-adapter').textContent = '适配器: ' + res.adapter;
+    document.getElementById('b-kind').textContent = '类型: ' + res.kind;
+    document.getElementById('b-note').textContent = res.note || '已匹配站点规则';
+  }
+
+  async function pickDir() {
+    const d = await apiCall('pick_dir', document.getElementById('opt-outdir').value);
+    if (d) document.getElementById('opt-outdir').value = d;
+  }
+
+  async function openDir() {
+    const res = await apiCall('open_dir', document.getElementById('opt-outdir').value);
+    if (res && res.error) showToast(res.error);
+  }
+
+  async function startDownload(doDl) {
+    const raw = document.getElementById('dl-urls').value;
+    const pages = document.getElementById('opt-pages').value;
+    const workers = document.getElementById('opt-workers').value;
+    const outdir = document.getElementById('opt-outdir').value;
+    const res = await apiCall('start_download', raw, pages, workers, state.quality, outdir, !!doDl);
+    if (res && res.error) showToast(res.error);
+  }
+
+  async function stopDownload() {
+    await apiCall('stop_download');
+    showToast('已请求停止，当前视频完成后退出');
+  }
+
+  function renderDownloadRows(items) {
+    const tb = document.getElementById('dl-tbody');
+    tb.innerHTML = items.map((it, idx) => {
+      const [cls, txt] = STATUS_MAP[it.status] || STATUS_MAP.pending;
+      return `<tr ondblclick="openFileDir('${esc(it.path).replace(/\\/g, '\\\\')}')">
+        <td>${idx + 1}</td>
+        <td title="${esc(it.title)}">${esc(it.title)}</td>
+        <td>${esc(it.site)}</td>
+        <td><span class="st-badge ${cls}">${txt}</span></td>
+        <td title="${esc(it.path)}">${esc(it.path)}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function openFileDir(path) {
+    if (path) apiCall('open_file_dir', path);
+  }
+
+  function appendLogs(lines) {
+    if (!lines || !lines.length) return;
+    const box = document.getElementById('log-box');
+    const frag = document.createDocumentFragment();
+    for (const line of lines) {
+      const div = document.createElement('div');
+      let cls = 'log-line';
+      if (/(\[异常\]|FAIL|失败|\[!\])/.test(line)) cls += ' log-err';
+      else if (/(OK ->|完成:|✔)/.test(line)) cls += ' log-ok';
+      else if (/(\[停止\]|跳过)/.test(line)) cls += ' log-warn';
+      else if (/(\[识别\]|\[探测\]|\[索引\]|匹配站点:|解析到)/.test(line)) cls += ' log-info';
+      else if (line.startsWith('=')) cls += ' log-muted';
+      div.className = cls;
+      div.textContent = line;
+      frag.appendChild(div);
+    }
+    box.appendChild(frag);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function clearLogs() {
+    await apiCall('clear_logs');
+    document.getElementById('log-box').innerHTML = '';
+    state.logCursor = 0;
+  }
+
+  async function copyLogs() {
+    const txt = document.getElementById('log-box').innerText;
+    if (!txt) return;
+    await apiCall('set_clipboard', txt);
+    showToast('日志已复制到剪贴板');
+  }
+
+  /* ================= ACTOR INDEX LIBRARY ================= */
+  async function pasteIdxUrls() {
+    const txt = await apiCall('get_clipboard');
+    if (!txt) return;
+    const el = document.getElementById('idx-urls');
+    el.value = el.value.trim() ? (el.value.trim() + '\n' + txt.trim()) : txt.trim();
+  }
+
+  async function loadIndexes(selectId) {
+    const list = await apiCall('list_indexes');
+    if (!list) return;
+    state.indexes = list;
+    document.getElementById('nav-idx-cnt').textContent = list.length;
+    const target = selectId || state.selectedIndexId || (list[0] && list[0].id);
+    if (target && list.some(x => x.id === target)) {
+      state.selectedIndexId = target;
+    } else {
+      state.selectedIndexId = list[0] ? list[0].id : null;
+    }
+    renderActorList();
+    if (state.selectedIndexId) {
+      await loadActorDetail(state.selectedIndexId, false);
+    } else {
+      state.currentIndex = null;
+      document.getElementById('cur-actor-title').textContent = '暂无演员索引，请在上方粘贴链接建库';
+      document.getElementById('cur-actor-stats').textContent = '';
+      document.getElementById('idx-tbody').innerHTML = '';
+    }
+  }
+
+  function renderActorList() {
+    const box = document.getElementById('actor-list');
+    if (!state.indexes.length) {
+      box.innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:12.5px;">还没有演员索引</div>`;
+      return;
+    }
+    box.innerHTML = state.indexes.map(a => {
+      const pct = a.total ? Math.round((a.done / a.total) * 100) : 0;
+      const active = a.id === state.selectedIndexId ? 'active' : '';
+      return `<div class="actor-item ${active}" onclick="selectActor('${esc(a.id)}')">
+        <div class="actor-item-top">
+          <span class="actor-name" title="${esc(a.actor)}">${esc(a.actor)}</span>
+          <span class="actor-site">${esc(a.site)}</span>
+        </div>
+        <div class="actor-meta">
+          <span>${a.done} / ${a.total} 部</span>
+          <span>${pct}%</span>
+        </div>
+        <div class="mini-track"><div class="mini-fill" style="width:${pct}%"></div></div>
+      </div>`;
+    }).join('');
+  }
+
+  async function selectActor(id) {
+    const changed = state.selectedIndexId !== id;
+    state.selectedIndexId = id;
+    renderActorList();
+    await loadActorDetail(id, changed);
+  }
+
+  async function loadActorDetail(id, resetYear) {
+    const detail = await apiCall('get_index_detail', id);
+    if (!detail) return;
+    state.currentIndex = detail;
+    if (resetYear) state.yearFilter = 'all';
+
+    // Populate year select
+    const sel = document.getElementById('idx-year-select');
+    const opts = [`<option value="all">全部年份 (${detail.total})</option>`];
+    for (const [y, cnt] of detail.years) {
+      opts.push(`<option value="${esc(y)}">${esc(y)} 年 (${cnt})</option>`);
+    }
+    if (detail.unknown_year > 0) {
+      opts.push(`<option value="unknown">未知年份 (${detail.unknown_year})</option>`);
+    }
+    sel.innerHTML = opts.join('');
+    if ([...sel.options].some(o => o.value === state.yearFilter)) {
+      sel.value = state.yearFilter;
+    } else {
+      state.yearFilter = 'all';
+      sel.value = 'all';
+    }
+    renderIndexItems();
+  }
+
+  function onYearFilterChange() {
+    state.yearFilter = document.getElementById('idx-year-select').value;
+    renderIndexItems();
+  }
+
+  function renderIndexItems() {
+    const d = state.currentIndex;
+    if (!d) return;
+    const yf = state.yearFilter;
+    const kw = (document.getElementById('idx-search').value || '').trim().toLowerCase();
+
+    const filtered = d.items.filter(it => {
+      if (yf === 'unknown') { if (it.year) return false; }
+      else if (yf !== 'all') { if (it.year !== yf) return false; }
+      if (kw && !it.title.toLowerCase().includes(kw) && !it.page_url.toLowerCase().includes(kw)) return false;
+      return true;
+    });
+
+    const ok = filtered.filter(x => x.status === 'ok').length;
+    const skip = filtered.filter(x => x.status === 'skip').length;
+    const fail = filtered.filter(x => x.status === 'fail').length;
+    const done = ok + skip;
+    const pending = filtered.length - done - fail;
+
+    document.getElementById('cur-actor-title').textContent = `${d.actor} (${d.site})`;
+    const yPrefix = yf === 'all' ? '' : (yf === 'unknown' ? '未知年份 · ' : `${yf}年 · `);
+    document.getElementById('cur-actor-stats').textContent =
+      `${yPrefix}共 ${filtered.length} 部 · 已完成 ${done} · 待下 ${pending} · 失败 ${fail}`;
+
+    const dlBtn = document.getElementById('btn-idx-dl');
+    if (yf === 'all') dlBtn.textContent = '▶ 一键下载全部';
+    else if (yf === 'unknown') dlBtn.textContent = '▶ 下载未知年份';
+    else dlBtn.textContent = `▶ 下载 ${yf} 年`;
+
+    state.filteredItems = filtered;
+    state.renderedCount = 0;
+    const tb = document.getElementById('idx-tbody');
+    tb.innerHTML = '';
+    const wrap = document.getElementById('idx-table-wrap');
+    if (wrap) wrap.scrollTop = 0;
+    appendMoreIndexRows(300);
+  }
+
+  function appendMoreIndexRows(batchSize = 300) {
+    const items = state.filteredItems || [];
+    if (state.renderedCount >= items.length) return;
+    const start = state.renderedCount;
+    const end = Math.min(items.length, start + batchSize);
+    const tb = document.getElementById('idx-tbody');
+    const html = items.slice(start, end).map(it => {
+      const [cls, txt] = STATUS_MAP[it.status] || STATUS_MAP.pending;
+      const dest = it.local_path || it.page_url;
+      return `<tr ondblclick="openFileDir('${esc(it.local_path).replace(/\\/g, '\\\\')}')">
+        <td>${it.idx + 1}</td>
+        <td title="${esc(it.title)}">${esc(it.title)}</td>
+        <td>${esc(it.date || it.year || '—')}</td>
+        <td><span class="st-badge ${cls}">${txt}</span></td>
+        <td title="${esc(dest)}">${esc(dest)}</td>
+      </tr>`;
+    }).join('');
+    tb.insertAdjacentHTML('beforeend', html);
+    state.renderedCount = end;
+  }
+
+  document.getElementById('idx-table-wrap').addEventListener('scroll', function() {
+    if (this.scrollTop + this.clientHeight >= this.scrollHeight - 280) {
+      appendMoreIndexRows(300);
+    }
+  });
+
+  async function startBuildIndex() {
+    const raw = document.getElementById('idx-urls').value;
+    const res = await apiCall('start_build_index', raw);
+    if (res && res.error) showToast(res.error);
+  }
+
+  async function updateSelectedIndex() {
+    if (!state.selectedIndexId) return showToast('请先选择一个演员');
+    const res = await apiCall('update_index', state.selectedIndexId);
+    if (res && res.error) showToast(res.error);
+  }
+
+  async function updateAllIndexes() {
+    const res = await apiCall('update_all_indexes');
+    if (res && res.error) showToast(res.error);
+  }
+
+  async function deleteSelectedIndex() {
+    if (!state.selectedIndexId || !state.currentIndex) return;
+    if (!confirm(`确定删除演员 [${state.currentIndex.actor}] 的索引吗？\n（不会删除已下载的本地视频）`)) return;
+    await apiCall('delete_index', state.selectedIndexId);
+    state.selectedIndexId = null;
+    await loadIndexes();
+    showToast('已删除索引');
+  }
+
+  async function importClipboardIndex() {
+    const actor = prompt('请输入要归档的演员名（留空使用当前选中演员）:',
+      state.currentIndex ? state.currentIndex.actor : '');
+    if (actor === null) return;
+    const res = await apiCall('import_clipboard_index', actor);
+    if (res && res.error) return showToast(res.error);
+    if (res && res.id) {
+      await loadIndexes(res.id);
+      showToast(`已导入 ${res.added} 条链接到 [${res.actor}]`);
+    }
+  }
+
+  async function startDownloadIndex(onlyFailed) {
+    if (!state.selectedIndexId) return showToast('请先选择一个演员');
+    const workers = document.getElementById('opt-workers').value;
+    const outdir = document.getElementById('opt-outdir').value;
+    const res = await apiCall('start_download_index', state.selectedIndexId, state.yearFilter,
+      state.quality, workers, outdir, !!onlyFailed);
+    if (res && res.error) showToast(res.error);
+  }
+
+  async function startFillDates() {
+    if (!state.selectedIndexId) return showToast('请先选择一个演员');
+    const res = await apiCall('start_fill_dates', state.selectedIndexId);
+    if (res && res.error) showToast(res.error);
+  }
+
+  async function startFillAllDates() {
+    const res = await apiCall('start_fill_all_dates');
+    if (res && res.error) showToast(res.error);
+  }
+
+  async function stopIndexTask() {
+    await apiCall('stop_index_task');
+    showToast('已请求停止索引任务');
+  }
+
+  async function openActorDir() {
+    if (!state.selectedIndexId) return;
+    const res = await apiCall('open_actor_dir', state.selectedIndexId, document.getElementById('opt-outdir').value);
+    if (res && res.error) showToast(res.error);
+  }
+
+  /* ================= SITES & HISTORY ================= */
+  async function loadSites() {
+    const rules = await apiCall('list_sites');
+    if (!rules) return;
+    document.getElementById('nav-sites-cnt').textContent = rules.length;
+    document.getElementById('sites-tbody').innerHTML = rules.map(r => `<tr>
+      <td style="font-weight:600;">${esc(r.site)}</td>
+      <td><span class="badge badge-purple">${esc(r.adapter)}</span></td>
+      <td style="font-family:var(--font-mono);font-size:11.5px;">${esc(r.domain)}</td>
+      <td>${esc(r.note)}</td>
+    </tr>`).join('');
+  }
+
+  async function loadHistory() {
+    const rows = await apiCall('list_history');
+    if (!rows) return;
+    document.getElementById('nav-hist-cnt').textContent = rows.length;
+    document.getElementById('hist-tbody').innerHTML = rows.map(h => `<tr ondblclick="reuseHistory('${esc(h.url)}')">
+      <td>${esc(h.time)}</td>
+      <td title="${esc(h.url)}">${esc(h.url)}</td>
+      <td style="color:var(--success);font-weight:600;">${h.ok}</td>
+      <td style="color:var(--text-muted);">${h.skip}</td>
+      <td style="color:var(--danger);font-weight:600;">${h.fail}</td>
+    </tr>`).join('');
+  }
+
+  function reuseHistory(url) {
+    if (!url || url.startsWith('[')) return;
+    document.getElementById('dl-urls').value = url;
+    switchPage('download');
+    detectUrl(true);
+  }
+
+  async function clearHistory() {
+    if (!confirm('确定清空所有下载历史记录吗？')) return;
+    await apiCall('clear_history');
+    loadHistory();
+    showToast('历史记录已清空');
+  }
+
+  /* ================= POLLING LOOP (Realtime UI Sync) ================= */
+  let lastIdxVer = -1;
+  let lastDlVer = -1;
+
+  async function poll() {
+    const st = await apiCall('poll_state', state.logCursor);
+    if (!st) return;
+
+    // Theme sync (follows Windows OS live changes)
+    applyTheme(st.theme_mode, st.theme_effective);
+
+    // Top status pill
+    document.getElementById('status-text').textContent = st.status_text;
+    const dot = document.getElementById('status-dot');
+    dot.className = 'dot' + (st.stopping ? ' warn' : ((st.dl_busy || st.idx_busy) ? ' busy' : ''));
+
+    // Badges counts
+    document.getElementById('nav-idx-cnt').textContent = st.idx_count;
+    document.getElementById('nav-sites-cnt').textContent = st.sites_count;
+    document.getElementById('nav-hist-cnt').textContent = st.hist_count;
+
+    // Logs
+    if (st.logs && st.logs.length) {
+      appendLogs(st.logs);
+      state.logCursor = st.log_cursor;
+    }
+
+    // Download buttons & progress
+    document.getElementById('btn-dl').disabled = st.dl_busy;
+    document.getElementById('btn-probe').disabled = st.dl_busy;
+    document.getElementById('btn-stop').disabled = !st.dl_busy;
+    document.getElementById('st-ok').textContent = '完成 ' + st.dl_ok;
+    document.getElementById('st-skip').textContent = '跳过 ' + st.dl_skip;
+    document.getElementById('st-fail').textContent = '失败 ' + st.dl_fail;
+    const dlPct = st.dl_total ? Math.round((st.dl_cur / st.dl_total) * 100) : 0;
+    document.getElementById('dl-prog-fill').style.width = dlPct + '%';
+    document.getElementById('dl-prog-text').textContent = `${st.dl_cur} / ${st.dl_total}`;
+    if (st.dl_ver !== lastDlVer) {
+      lastDlVer = st.dl_ver;
+      renderDownloadRows(st.dl_items || []);
+    }
+
+    // Index buttons & progress
+    for (const id of ['btn-idx-build','btn-idx-upd','btn-idx-upd-all','btn-idx-del','btn-idx-dl','btn-idx-retry','btn-idx-fill','btn-idx-fill-all']) {
+      document.getElementById(id).disabled = st.idx_busy;
+    }
+    document.getElementById('btn-idx-stop').disabled = !st.idx_busy;
+    const idxPct = st.idx_prog_max ? Math.round((st.idx_prog_val / st.idx_prog_max) * 100) : 0;
+    document.getElementById('idx-prog-fill').style.width = idxPct + '%';
+    document.getElementById('idx-prog-text').textContent = st.idx_prog_text;
+    document.getElementById('idx-live').textContent = st.idx_live;
+
+    if (st.idx_error) {
+      showToast(st.idx_error);
+    }
+    if (st.idx_ver !== lastIdxVer) {
+      lastIdxVer = st.idx_ver;
+      if (state.page === 'indexes') {
+        await loadIndexes(st.idx_focus_id || state.selectedIndexId);
+      }
+    }
+  }
+
+  async function init() {
+    const boot = await apiCall('get_boot_info');
+    if (boot) {
+      document.getElementById('opt-outdir').value = boot.outdir;
+      applyTheme(boot.theme_mode, boot.theme_effective);
+      document.getElementById('nav-idx-cnt').textContent = boot.idx_count;
+      document.getElementById('nav-sites-cnt').textContent = boot.sites_count;
+      document.getElementById('nav-hist-cnt').textContent = boot.hist_count;
+    }
+    setInterval(poll, 350);
+  }
+
+  window.addEventListener('pywebviewready', init);
+</script>
+</body>
+</html>

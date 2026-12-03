@@ -1,0 +1,15 @@
+{
+  "_说明": "追加规则示例：domain 为正则(匹配主机名)，adapter 可选 generic/maccms/wordpress/kvs/missav。删除本行下划线键不影响读取。",
+  "sites": [
+    {
+      "site": "示例站",
+      "domain": "(?:^|\\.)example\\.com$",
+      "adapter": "generic",
+      "referer": "https://example.com/",
+      "origin": "",
+      "cdns": [],
+      "note": "新增站点：改 site/domain/adapter 即可，patterns 可选",
+      "patterns": {"detail": "/video/", "list": "/list/"}
+    }
+  ]
+}
