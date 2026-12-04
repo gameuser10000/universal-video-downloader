@@ -59,6 +59,13 @@ set PY=C:\Users\25034\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\
 "%PY%" cli.py "https://cdn.example.com/v/123/index.m3u8" --quality high
 ```
 
+## Liquid Glass 界面
+
+- Apple HIG 风格：`blur(24px) saturate(180%)` 高透玻璃、镜面渐变倒角描边、多层弥散阴影与同心大圆角。
+- 浅色 / 深色 / 跟随系统三套主题，玻璃根据背景自动保持文字对比度。
+- 导航胶囊、按钮、列表与页面切换使用 Spring 弹簧曲线；指针移动时有轻微局部折射微光，支持减少动态效果设置。
+- 界面仅使用 HTML/CSS/JS，业务逻辑与界面样式分离。
+
 ## 演员索引库：重建 vs 更新
 
 - **重新建索引**（粘贴网址 → 发帖索引全部建库 / 批量建库）：采用 **rebuild 模式**，
