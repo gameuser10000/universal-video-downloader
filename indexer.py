@@ -18,6 +18,9 @@ from engine import (
 from registry import match_site, normalize_url
 from extractors import collect_listing_items, resolve_single, fetch_item_date, _year_from_title
 
+# 索引文件写锁：预热/下载/建库可能并发写同一批文件，串行化避免内容互相覆盖
+_INDEX_WRITE_LOCK = threading.RLock()
+
 
 def index_dir():
     d = os.path.join(app_dir(), "indexes")
@@ -101,6 +104,13 @@ def load_index(index_id):
 
 def save_index(data):
     p = _index_path(data["id"])
+    with _INDEX_WRITE_LOCK:
+        _save_index_unlocked(data, p)
+
+
+def _save_index_unlocked(data, p=None):
+    """实际写盘（调用方需持有 _INDEX_WRITE_LOCK）。"""
+    p = p or _index_path(data["id"])
     # 唯一 tmp 名：避免多进程/多线程同时写同一 .tmp 互相覆盖（WinError 5）
     tmp = "%s.%d.%d.tmp" % (p, os.getpid(), threading.get_ident())
     with open(tmp, "w", encoding="utf-8") as f:
@@ -839,3 +849,135 @@ def build_or_update_batch(entries, max_workers=3, logfn=log, cancel_event=None, 
     if eventfn:
         eventfn("index_batch_done", state["ok"], state["fail"], state["added"], state["last_id"])
     return state["ok"], state["fail"], state["added"], state["last_id"]
+
+
+def _patch_index_media(index_id, updates):
+    """原子地把解析到的直链写回索引，只改 media 相关字段，不碰下载状态。
+
+    updates: {page_url: {"media_url", "media_quality", "quality_label", "title", "date"}}
+    """
+    with _INDEX_WRITE_LOCK:
+        data = load_index(index_id)
+        if not data:
+            return 0
+        by_url = {it.get("page_url"): it for it in data.get("items", []) if it.get("page_url")}
+        n = 0
+        for pu, info in updates.items():
+            it = by_url.get(pu)
+            if not it:
+                continue
+            if info.get("media_url"):
+                it["media_url"] = info["media_url"]
+            if info.get("quality"):
+                it["media_quality"] = info["quality"]
+            if info.get("quality_label"):
+                it["quality_label"] = info["quality_label"]
+            if info.get("title") and (not it.get("title") or it["title"] == "video"):
+                it["title"] = info["title"]
+            if info.get("date") and not it.get("date"):
+                it["date"] = info["date"]
+                if not it.get("year") and len(info["date"]) >= 4 and info["date"][:4].isdigit():
+                    it["year"] = info["date"][:4]
+            n += 1
+        if n:
+            data["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+            _save_index_unlocked(data)
+        return n
+
+
+def warm_index_media(index_id, quality="low", max_workers=4,
+                     logfn=log, cancel_event=None, eventfn=None):
+    """后台预热：并发解析索引中缺直链的 pending 条目，把 m3u8/mp4 直链缓存回索引。
+
+    只解析不下载；已缓存且质量一致、已完成/失败的条目跳过。
+    与下载并发时通过 _INDEX_WRITE_LOCK + 只改 media 字段避免互相覆盖。
+    返回 (解析成功数, 失败数, 待处理总数)。
+    """
+    data = load_index(index_id)
+    if not data:
+        raise ValueError("索引不存在: " + str(index_id))
+    actor = data.get("actor", "actor")
+    items = data.get("items", [])
+    rule, _ = match_site(data.get("source_url") or (items[0].get("page_url", "") if items else ""))
+
+    targets = []
+    for it in items:
+        if it.get("status") not in ("pending", "fail"):
+            continue
+        if not it.get("page_url"):
+            continue
+        cached = it.get("media_quality", "")
+        need = (not it.get("media_url")) or (cached and cached != quality) or \
+               (not cached and ".m3u8" not in str(it.get("media_url", "")).lower())
+        if need:
+            targets.append(it)
+    total = len(targets)
+    if total == 0:
+        logfn("[%s] 直链已全部缓存，无需预热" % actor)
+        if eventfn:
+            eventfn("index_warm_done", index_id, 0, 0, 0)
+        return 0, 0, 0
+
+    logfn("开始预热直链 [%s]：待解析 %d 部（并发=%d，质量=%s）" % (actor, total, max_workers, quality))
+    w = max(1, min(max_workers, total))
+    lock = threading.Lock()
+    st = {"done": 0, "ok": 0, "fail": 0}
+    pending_updates = {}
+
+    def flush():
+        if not pending_updates:
+            return
+        with lock:
+            batch = dict(pending_updates)
+            pending_updates.clear()
+        try:
+            _patch_index_media(index_id, batch)
+        except Exception as e:
+            logfn("  [预热] 写回索引失败: %s" % str(e)[:80])
+
+    def resolve_one(it):
+        if cancel_event and cancel_event.is_set():
+            return
+        pu = it["page_url"]
+        info = {}
+        try:
+            resolved = resolve_single(pu, rule, logfn=lambda *_: None, quality=quality)
+            if resolved and resolved.get("media_url"):
+                info = {
+                    "media_url": resolved["media_url"],
+                    "quality": quality,
+                    "quality_label": resolved.get("quality_label", ""),
+                    "title": resolved.get("title", ""),
+                    "date": resolved.get("date", ""),
+                }
+        except Exception:
+            pass
+        with lock:
+            st["done"] += 1
+            if info:
+                st["ok"] += 1
+                pending_updates[pu] = info
+            else:
+                st["fail"] += 1
+            done = st["done"]
+        if eventfn:
+            eventfn("index_warm_progress", index_id, done, total, st["ok"], st["fail"])
+        # 每 10 条写回一次，避免频繁落盘
+        if done % 10 == 0:
+            flush()
+
+    with ThreadPoolExecutor(max_workers=w) as ex:
+        futs = [ex.submit(resolve_one, it) for it in targets]
+        for fut in as_completed(futs):
+            try:
+                fut.result()
+            except Exception:
+                pass
+    flush()
+
+    logfn("预热直链完成 [%s]：成功 %d / 失败 %d / 共 %d 部" % (
+        actor, st["ok"], st["fail"], total
+    ))
+    if eventfn:
+        eventfn("index_warm_done", index_id, st["ok"], st["fail"], total)
+    return st["ok"], st["fail"], total

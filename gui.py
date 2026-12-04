@@ -18,6 +18,7 @@ from indexer import (
     item_year, index_years,
     build_or_update_index, build_or_update_batch, parse_actor_entries,
     import_urls_to_index, download_index, fill_index_dates, fill_all_index_dates, actor_output_dir,
+    warm_index_media,
 )
 
 HERE = app_dir()
@@ -102,6 +103,11 @@ class BackendAPI:
         self.idx_prog_text = "0 / 0"
         self.idx_live = "粘贴演员主页链接，自动识别总页数并并发建库"
         self.idx_error = ""
+
+        # 后台预热直链状态（独立于 idx_busy，边预热边下载）
+        self.warm_busy = False
+        self.warm_cancel = threading.Event()
+        self.warm_auto = bool(cfg.get("warm_auto", True))  # 建库后自动预热，可配置关闭
 
         self.status_text = "就绪"
 
@@ -245,6 +251,8 @@ class BackendAPI:
                 "dl_skip": self.dl_skip,
                 "dl_fail": self.dl_fail,
                 "idx_busy": self.idx_busy,
+                "warm_busy": self.warm_busy,
+                "warm_auto": self.warm_auto,
                 "idx_ver": self.idx_ver,
                 "idx_focus_id": focus_id,
                 "idx_prog_val": self.idx_prog_val,
@@ -433,6 +441,20 @@ class BackendAPI:
                     data.get("actor", ""), len(data.get("items", [])), added
                 )
                 self.status_text = "就绪"
+            elif kind == "index_warm_progress":
+                _, index_id, done, total, ok, fail = args
+                self.idx_prog_val, self.idx_prog_max = done, max(1, total)
+                self.idx_prog_text = "%d / %d" % (done, total)
+                self.idx_live = "预热直链 · 已解析 %d/%d（成功%d 失败%d）…" % (done, total, ok, fail)
+                self.status_text = "预热直链 %d/%d" % (done, total)
+                self.idx_focus_id = index_id
+                self.idx_ver += 1
+            elif kind == "index_warm_done":
+                _, index_id, ok, fail, total = args
+                self.idx_live = "预热直链完成：缓存 %d / %d 部（失败 %d）" % (ok, total, fail)
+                self.status_text = "已停止" if (self.idx_cancel.is_set() or self.warm_cancel.is_set()) else "就绪"
+                self.idx_focus_id = index_id
+                self.idx_ver += 1
             elif kind == "index_batch_progress":
                 _, done_c, total_c, actor_hint, pg, total_pg, cnt = args
                 self.idx_prog_val, self.idx_prog_max = done_c, max(1, total_c)
@@ -547,6 +569,8 @@ class BackendAPI:
                         progress_fn=lambda pg, total, cnt: self._on_index_event("index_build_progress", pg, total, cnt),
                     )
                     self._on_index_event("index_built", data, added)
+                    if self.warm_auto and not self.idx_cancel.is_set():
+                        self.start_warm_media(data["id"], quality="low")
                 except Exception as ex:
                     msg = str(ex)[:200]
                     self._emit_log("[异常] 建立索引失败: " + msg)
@@ -649,6 +673,43 @@ class BackendAPI:
         threading.Thread(target=job, daemon=True).start()
         return {"ok": True}
 
+    def start_warm_media(self, index_id, quality=None):
+        """后台预热直链：解析缺 media_url 的条目并缓存，边预热边可下载。"""
+        if self.warm_busy:
+            return {"error": "已有预热任务运行中"}
+        if not index_id:
+            return {"error": "请先选择一个演员索引"}
+        quality = quality or "low"
+        self.warm_cancel.clear()
+        self.warm_busy = True
+
+        def job():
+            try:
+                warm_index_media(
+                    index_id, quality=quality, max_workers=4,
+                    logfn=self._emit_log, cancel_event=self.warm_cancel,
+                    eventfn=self._on_index_event,
+                )
+            except Exception as ex:
+                self._emit_log("[异常] 预热直链失败: " + str(ex)[:200])
+            finally:
+                with self._lock:
+                    self.warm_busy = False
+                    self.idx_ver += 1
+
+        threading.Thread(target=job, daemon=True).start()
+        return {"ok": True}
+
+    def set_warm_auto(self, enabled):
+        self.warm_auto = bool(enabled)
+        try:
+            cfg = self._load_config()
+            cfg["warm_auto"] = self.warm_auto
+            self._save_config(cfg)
+        except Exception:
+            pass
+        return {"ok": True, "warm_auto": self.warm_auto}
+
     def start_fill_dates(self, index_id):
         if self.idx_busy:
             return {"error": "已有索引任务运行中"}
@@ -705,6 +766,7 @@ class BackendAPI:
 
     def stop_index_task(self):
         self.idx_cancel.set()
+        self.warm_cancel.set()
         self.idx_live = "正在停止，当前任务处理完成后退出…"
         self.status_text = "正在停止…"
         return True

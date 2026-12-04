@@ -836,6 +836,9 @@
                 </select>
                 <button class="btn btn-secondary btn-sm" id="btn-idx-fill" onclick="startFillDates()">补全年份</button>
                 <button class="btn btn-secondary btn-sm" id="btn-idx-fill-all" onclick="startFillAllDates()">全部补年份</button>
+                <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-sub);white-space:nowrap;">
+                  <input type="checkbox" id="chk-warm-auto" checked onchange="setWarmAuto(this.checked)" /> 建库后预热
+                </label>
                 <input id="idx-search" class="glass-input" style="padding:6px 11px;width:170px;font-family:var(--font-sans);"
                   placeholder="搜索视频标题…" oninput="renderIndexItems()" />
               </div>
@@ -852,6 +855,7 @@
               <div class="idx-toolbar-group">
                 <button class="btn btn-primary" id="btn-idx-dl" onclick="startDownloadIndex(false)">▶ 一键下载全部</button>
                 <button class="btn btn-secondary" id="btn-idx-retry" onclick="startDownloadIndex(true)">↻ 重试失败</button>
+                <button class="btn btn-secondary" id="btn-idx-warm" onclick="startWarmMedia()">⚡ 预热直链</button>
                 <button class="btn btn-secondary" onclick="openActorDir()">打开目录</button>
                 <button class="btn btn-danger" id="btn-idx-stop" onclick="stopIndexTask()" disabled>■ 停止</button>
               </div>
@@ -1311,6 +1315,17 @@
     if (res && res.error) showToast(res.error);
   }
 
+  async function startWarmMedia() {
+    if (!state.selectedIndexId) return showToast('请先选择一个演员');
+    const res = await apiCall('start_warm_media', state.selectedIndexId, state.quality);
+    if (res && res.error) showToast(res.error);
+    else showToast('后台预热直链已启动，可继续下载');
+  }
+
+  async function setWarmAuto(enabled) {
+    await apiCall('set_warm_auto', !!enabled);
+  }
+
   async function startFillDates() {
     if (!state.selectedIndexId) return showToast('请先选择一个演员');
     const res = await apiCall('start_fill_dates', state.selectedIndexId);
@@ -1387,7 +1402,7 @@
     // Top status pill
     document.getElementById('status-text').textContent = st.status_text;
     const dot = document.getElementById('status-dot');
-    dot.className = 'dot' + (st.stopping ? ' warn' : ((st.dl_busy || st.idx_busy) ? ' busy' : ''));
+    dot.className = 'dot' + (st.stopping ? ' warn' : ((st.dl_busy || st.idx_busy || st.warm_busy) ? ' busy' : ''));
 
     // Badges counts
     document.getElementById('nav-idx-cnt').textContent = st.idx_count;
@@ -1419,7 +1434,11 @@
     for (const id of ['btn-idx-build','btn-idx-upd','btn-idx-upd-all','btn-idx-del','btn-idx-dl','btn-idx-retry','btn-idx-fill','btn-idx-fill-all']) {
       document.getElementById(id).disabled = st.idx_busy;
     }
-    document.getElementById('btn-idx-stop').disabled = !st.idx_busy;
+    const warmBtn = document.getElementById('btn-idx-warm');
+    if (warmBtn) warmBtn.disabled = !!st.warm_busy;
+    const warmChk = document.getElementById('chk-warm-auto');
+    if (warmChk && warmChk.checked !== !!st.warm_auto) warmChk.checked = !!st.warm_auto;
+    document.getElementById('btn-idx-stop').disabled = !(st.idx_busy || st.warm_busy);
     const idxPct = st.idx_prog_max ? Math.round((st.idx_prog_val / st.idx_prog_max) * 100) : 0;
     document.getElementById('idx-prog-fill').style.width = idxPct + '%';
     document.getElementById('idx-prog-text').textContent = st.idx_prog_text;
