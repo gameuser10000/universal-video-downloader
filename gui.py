@@ -523,7 +523,7 @@ class BackendAPI:
                 )
                 self.status_text = "已停止" if self.idx_cancel.is_set() else "就绪"
 
-    def _run_entries_build(self, entries):
+    def _run_entries_build(self, entries, rebuild=True):
         if self.idx_busy:
             return {"error": "已有索引任务运行中"}
         if not entries:
@@ -542,7 +542,7 @@ class BackendAPI:
             def job_one():
                 try:
                     data, added = build_or_update_index(
-                        url, actor_name=actor, max_pages=0,
+                        url, actor_name=actor, max_pages=0, rebuild=rebuild,
                         logfn=self._emit_log, cancel_event=self.idx_cancel,
                         progress_fn=lambda pg, total, cnt: self._on_index_event("index_build_progress", pg, total, cnt),
                     )
@@ -568,7 +568,7 @@ class BackendAPI:
             def job_batch():
                 try:
                     build_or_update_batch(
-                        entries, max_workers=3, logfn=self._emit_log,
+                        entries, max_workers=3, rebuild=rebuild, logfn=self._emit_log,
                         cancel_event=self.idx_cancel, eventfn=self._on_index_event,
                     )
                 except Exception as ex:
@@ -589,14 +589,14 @@ class BackendAPI:
         d = load_index(index_id)
         if not d or not d.get("source_url"):
             return {"error": "该索引缺少源页面网址"}
-        return self._run_entries_build([(d.get("actor", ""), d["source_url"])])
+        return self._run_entries_build([(d.get("actor", ""), d["source_url"])], rebuild=False)
 
     def update_all_indexes(self):
         entries = [(d.get("actor", ""), d.get("source_url", ""))
                    for d in list_indexes() if d.get("source_url")]
         if not entries:
             return {"error": "当前没有可更新的演员索引"}
-        return self._run_entries_build(entries)
+        return self._run_entries_build(entries, rebuild=False)
 
     def delete_index(self, index_id):
         delete_index(index_id)

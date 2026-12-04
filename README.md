@@ -59,6 +59,15 @@ set PY=C:\Users\25034\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\
 "%PY%" cli.py "https://cdn.example.com/v/123/index.m3u8" --quality high
 ```
 
+## 演员索引库：重建 vs 更新
+
+- **重新建索引**（粘贴网址 → 发帖索引全部建库 / 批量建库）：采用 **rebuild 模式**，
+  用本次抓到的完整列表**覆盖**同名旧索引，并按 `page_url` 继承已下载状态
+  （status / local_path / 日期 / 媒体地址）。旧库若是半截的（如中途 403 只抓了 80 页），
+  重建后会变成完整列表，不用手动删除旧库；已下载过的视频不会重复下载。
+- **更新 / 全部更新**（左侧列表的「更新」按钮）：采用**增量模式**，只往旧库补新条目，
+  速度快，适合日常追新。
+
 ## 工作流程
 
 ```

@@ -154,9 +154,12 @@ def list_indexes():
 
 
 def build_or_update_index(source_url, actor_name="", max_pages=0,
-                          logfn=log, cancel_event=None, progress_fn=None):
-    """抓全某演员主页/搜索页的所有视频，新建或增量更新本地索引库。
+                          logfn=log, cancel_event=None, progress_fn=None, rebuild=False):
+    """抓全某演员主页/搜索页的所有视频，新建或更新本地索引库。
 
+    rebuild=False（增量）：往旧库补新条目，适合"更新/全部更新"。
+    rebuild=True（重建）：用本次抓到的完整列表替换旧 items，按 page_url 继承
+        已下载状态/日期/媒体地址；适合"重新建索引"——旧库是半截时不会被卡住。
     返回 (index_data, added_count)。
     """
     rule, norm_url = match_site(source_url)
@@ -173,22 +176,41 @@ def build_or_update_index(source_url, actor_name="", max_pages=0,
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     existing = load_index(index_id)
-    if existing:
-        by_url = {it["page_url"]: it for it in existing.get("items", []) if it.get("page_url")}
-        items = list(existing.get("items", []))
-        created_at = existing.get("created_at", now)
-    else:
-        by_url = {}
-        items = []
-        created_at = now
+    # 旧库按 URL 索引，用于继承下载状态 / 补全字段
+    old_by_url = ({it["page_url"]: it for it in existing.get("items", []) if it.get("page_url")}
+                  if existing else {})
+    created_at = existing.get("created_at", now) if existing else now
 
+    # rebuild 模式：以本次抓取的完整列表为基底（旧库是半截时不会被卡住）
+    items = [] if rebuild else list(existing.get("items", [])) if existing else []
     added = 0
     for it in fetched:
         pu = it.get("page_url", "")
         if not pu:
             continue
-        if pu in by_url:
-            old = by_url[pu]
+        old = old_by_url.get(pu)
+        if rebuild:
+            # 新建条目，继承旧的下载进度与已补全信息
+            entry = {
+                "title": it.get("title") or "video",
+                "page_url": pu,
+                "media_url": it.get("media_url", "") or (old.get("media_url", "") if old else ""),
+                "date": it.get("date", "") or (old.get("date", "") if old else ""),
+                "year": it.get("year") or item_year(it) or (old.get("year", "") if old else ""),
+                "site": rule["site"],
+                "author": actor,
+                "status": old.get("status", "pending") if old else "pending",
+                "local_path": old.get("local_path", "") if old else "",
+            }
+            for k in ("media_quality", "quality_label"):
+                if old and old.get(k):
+                    entry[k] = old[k]
+            items.append(entry)
+            if not old:
+                added += 1
+            continue
+        # 增量模式：已存在则只补全缺失字段
+        if old:
             if not old.get("date") and it.get("date"):
                 old["date"] = it["date"]
             if not old.get("year") and it.get("year"):
@@ -206,7 +228,6 @@ def build_or_update_index(source_url, actor_name="", max_pages=0,
             "local_path": "",
         }
         items.append(entry)
-        by_url[pu] = entry
         added += 1
 
     data = {
@@ -754,7 +775,7 @@ def parse_actor_entries(raw_text, default_actor=""):
     return entries
 
 
-def build_or_update_batch(entries, max_workers=3, logfn=log, cancel_event=None, eventfn=None):
+def build_or_update_batch(entries, max_workers=3, logfn=log, cancel_event=None, eventfn=None, rebuild=True):
     """并发批量建立或增量更新多个演员的索引库。
 
     entries: [(actor_name, source_url), ...]
@@ -781,7 +802,7 @@ def build_or_update_batch(entries, max_workers=3, logfn=log, cancel_event=None, 
                 eventfn("index_batch_progress", d, total, label, pg, total_pg, cnt)
 
         data, added = build_or_update_index(
-            url, actor_name=actor_name, max_pages=0,
+            url, actor_name=actor_name, max_pages=0, rebuild=rebuild,
             logfn=logfn, cancel_event=cancel_event, progress_fn=on_prog,
         )
         return data, added
