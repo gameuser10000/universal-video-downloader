@@ -40,6 +40,18 @@ _state = {
     "cookies": [],
 }
 _lock = threading.RLock()
+_abort = threading.Event()  # 停止信号：让等待中的 challenge/队列任务尽快退出
+
+
+def abort():
+    """请求中止所有进行中与排队中的浏览器绕过任务（点「停止」时调用）。"""
+    _abort.set()
+
+
+def reset_abort():
+    """开启新一轮任务时清除停止信号。"""
+    _abort.clear()
+
 
 
 def app_dir():
@@ -264,11 +276,13 @@ def _wait_clear(page, timeout_ms):
     deadline = time.monotonic() + timeout_ms / 1000.0
     clicked = False
     while time.monotonic() < deadline:
+        if _abort.is_set():
+            return False  # 用户点了停止，立刻放弃等待
         if not _page_is_challenge(page):
             return True
         if not clicked:
             clicked = _try_click_turnstile(page)
-        page.wait_for_timeout(1000)
+        page.wait_for_timeout(500)
     return not _page_is_challenge(page)
 
 
@@ -382,6 +396,11 @@ def _worker_loop():
                 if job is None:  # 停止哨兵
                     break
                 url, kw, result = job
+                # 停止信号：队列里剩余任务立刻返回 None，不再开页面
+                if _abort.is_set():
+                    result["value"] = None
+                    result["event"].set()
+                    continue
                 resp = None
                 try:
                     ua = kw.get("ua") or UA_DEFAULT
@@ -389,8 +408,12 @@ def _worker_loop():
                     hl = bool(kw.get("headless", _state["headless"]))
                     allow_headful = kw.get("allow_headful_retry", True)
                     for use_headless in ((hl,) + ((False,) if (hl and allow_headful) else ())):
+                        if _abort.is_set():
+                            break
                         # 先带已存 Cookie 试；失败再无 Cookie 试（避免污染 Cookie 导致误判挑战）
                         for use_cookies in (True, False):
+                            if _abort.is_set():
+                                break
                             try:
                                 br = browsers.get(use_headless)
                                 if br is None or not br.is_connected():
@@ -412,7 +435,7 @@ def _worker_loop():
                                 extra = {}
                                 if kw.get("referer"):
                                     extra["referer"] = kw["referer"]
-                                r = page.goto(url, timeout=60000, wait_until="domcontentloaded", **extra)
+                                r = page.goto(url, timeout=20000, wait_until="domcontentloaded", **extra)
                                 status = r.status if r else 0
                                 html = ""
                                 try:
@@ -486,6 +509,8 @@ def close_browser():
 def fetch_html(url, ua=None, referer="", origin="", headless=None,
                wait_ms=None, allow_headful_retry=True) -> Optional[BrowserResponse]:
     """把绕过请求交给后台 worker 线程执行，复用浏览器实例，避免并发新建触发风控。"""
+    if _abort.is_set():
+        return None
     _ensure_browsers_path()
     if not _ensure_worker():
         return None
@@ -495,5 +520,6 @@ def fetch_html(url, ua=None, referer="", origin="", headless=None,
         "headless": _state["headless"] if headless is None else bool(headless),
         "wait_ms": wait_ms, "allow_headful_retry": allow_headful_retry,
     }, result))
-    result["event"].wait(timeout=(wait_ms or _state["wait_ms"]) / 1000.0 + 90)
+    # 停止时等待上限缩短：abort 后结果会立刻被 set
+    result["event"].wait(timeout=min((wait_ms or _state["wait_ms"]) / 1000.0 + 30, 75))
     return result["value"]

@@ -309,6 +309,7 @@ class BackendAPI:
         outdir = (outdir or "").strip() or VIDEOS_ROOT
 
         self.dl_cancel.clear()
+        self._cf_reset()
         self.dl_busy = True
         self.current_urls = urls
         self.status_text = "运行中 · 共 %d 个链接" % len(urls)
@@ -545,12 +546,21 @@ class BackendAPI:
                 )
                 self.status_text = "已停止" if self.idx_cancel.is_set() else "就绪"
 
+    def _cf_reset(self):
+        """开始新任务时清除浏览器绕过停止信号。"""
+        try:
+            import cf_bypass
+            cf_bypass.reset_abort()
+        except Exception:
+            pass
+
     def _run_entries_build(self, entries, rebuild=True):
         if self.idx_busy:
             return {"error": "已有索引任务运行中"}
         if not entries:
             return {"error": "请先粘贴一个或多个演员主页链接"}
         self.idx_cancel.clear()
+        self._cf_reset()
         self.idx_busy = True
         self.idx_prog_val = 0
         self.idx_prog_max = max(1, len(entries))
@@ -655,6 +665,7 @@ class BackendAPI:
             workers = 32
         outdir = (outdir or "").strip() or VIDEOS_ROOT
         self.idx_cancel.clear()
+        self._cf_reset()
         self.idx_busy = True
         self.idx_live = "正在启动批量下载…"
         self.status_text = "正在批量下载演员索引…"
@@ -685,6 +696,7 @@ class BackendAPI:
             return {"error": "请先选择一个演员索引"}
         quality = quality or "low"
         self.warm_cancel.clear()
+        self._cf_reset()
         self.warm_busy = True
 
         def job():
@@ -718,6 +730,7 @@ class BackendAPI:
         if self.idx_busy:
             return {"error": "已有索引任务运行中"}
         self.idx_cancel.clear()
+        self._cf_reset()
         self.idx_busy = True
         self.idx_prog_val, self.idx_prog_max = 0, 1
         self.idx_prog_text = "准备中…"
@@ -745,6 +758,7 @@ class BackendAPI:
         if self.idx_busy:
             return {"error": "已有索引任务运行中"}
         self.idx_cancel.clear()
+        self._cf_reset()
         self.idx_busy = True
         self.idx_prog_val, self.idx_prog_max = 0, 1
         self.idx_prog_text = "准备中…"
@@ -771,6 +785,12 @@ class BackendAPI:
     def stop_index_task(self):
         self.idx_cancel.set()
         self.warm_cancel.set()
+        self.dl_cancel.set()
+        try:
+            import cf_bypass
+            cf_bypass.abort()  # 中断浏览器等待/丢弃排队任务
+        except Exception:
+            pass
         self.idx_live = "正在停止，当前任务处理完成后退出…"
         self.status_text = "正在停止…"
         return True
@@ -840,31 +860,57 @@ class BackendAPI:
         return True
 
 
-def _acquire_single_instance():
-    """Windows 命名互斥体：只允许一个下载器实例，杜绝双开写同一索引文件。
-
-    只用 ctypes 基础类型（不依赖 wintypes），避免打包后导入失败导致限制失效。
-    """
+def _pid_alive(pid):
+    """判断 PID 对应的进程是否仍在运行：tasklist 最可靠（打包版 OpenProcess 权限受限）。"""
     try:
-        import ctypes
-        kernel32 = ctypes.windll.kernel32
-        CreateMutexW = kernel32.CreateMutexW
-        CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
-        CreateMutexW.restype = ctypes.c_void_p
-        WaitForSingleObject = kernel32.WaitForSingleObject
-        WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
-        WaitForSingleObject.restype = ctypes.c_uint32
-        CloseHandle = kernel32.CloseHandle
-        CloseHandle.argtypes = [ctypes.c_void_p]
-        mutex = CreateMutexW(None, False, "Local\\UniversalVideoDownloader_SingleInstance")
-        if not mutex:
-            return None
-        if WaitForSingleObject(mutex, 0) == 0:  # WAIT_OBJECT_0
-            return mutex  # 不释放：句柄随进程存活，进程退出后系统自动释放
-        CloseHandle(mutex)
-        return None
+        import subprocess
+        out = subprocess.run(
+            ["tasklist", "/FI", "PID eq %d" % int(pid), "/NH"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout or ""
+        return str(pid) in out
     except Exception:
-        return "unsupported"  # 非 Windows / API 不可用时跳过限制
+        try:
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            h = k32.OpenProcess(0x100000 | 0x1000, False, int(pid))
+            if h:
+                k32.CloseHandle(h)
+                return True
+        except Exception:
+            pass
+        return True  # 判断不了时保守认为存活，避免误删正在用的锁
+
+
+def _acquire_single_instance():
+    """锁文件 + PID 探测：只允许一个下载器实例，杜绝双开写同一索引文件。
+
+    锁文件放在程序目录，记录持有者 PID。进程异常退出后 PID 失效，锁自动作废。
+    """
+    lock_path = os.path.join(HERE, ".downloader.lock")
+    try:
+        if os.path.exists(lock_path):
+            try:
+                old_pid = int(open(lock_path, encoding="utf-8").read().strip())
+            except Exception:
+                old_pid = 0
+            if old_pid and old_pid != os.getpid() and _pid_alive(old_pid):
+                return None  # 已有实例在跑
+        # 写入当前 PID 占用锁
+        with open(lock_path, "w", encoding="utf-8") as f:
+            f.write(str(os.getpid()))
+        return lock_path
+    except Exception:
+        return "unsupported"  # 无法写锁时跳过限制
+
+
+def _release_single_instance():
+    try:
+        lock_path = os.path.join(HERE, ".downloader.lock")
+        if os.path.exists(lock_path):
+            os.remove(lock_path)
+    except Exception:
+        pass
 
 
 def main():
@@ -872,13 +918,14 @@ def main():
     if _mutex is None:
         try:
             import ctypes
-            ctypes.windll.user32.MessageBoxW(
-                0, "下载器已经在运行，请勿重复打开。\n双开会导致索引文件写入冲突（WinError 5）。",
-                "通用视频下载器", 0x40,
-            )
+            # 3 秒后自动关闭的提示，避免第二个实例因模态框长期残留
+            box = getattr(ctypes.windll.user32, "MessageBoxTimeoutW", None)
+            if box:
+                box(0, "下载器已经在运行，请勿重复打开。\n本窗口 3 秒后自动关闭。",
+                    "通用视频下载器", 0x40, 0, 3000)
         except Exception:
             pass
-        return
+        return  # 不弹窗、不驻留，直接退出
 
     api = BackendAPI()
     html_path = _resource_path("web_ui.html")
@@ -914,9 +961,11 @@ def main():
             pass
         try:
             import cf_bypass
+            cf_bypass.abort()
             cf_bypass.close_browser()
         except Exception:
             pass
+        _release_single_instance()
         # 给 WebView 一点时间自行清理，然后无条件强制退出进程
         threading.Timer(0.4, lambda: os._exit(0)).start()
 
@@ -924,6 +973,7 @@ def main():
     window.events.closing += on_closing
     webview.start(gui="edgechromium")
 
+    _release_single_instance()
     # start() 正常返回也兜底退出（防止非 daemon 线程/WebView 子进程残留）
     os._exit(0)
 
