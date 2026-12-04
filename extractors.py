@@ -35,10 +35,15 @@ def _title_from(html, fallback="video"):
 
 
 def _date_from(html):
+    # 只认有明确语义的发布日期标记。
+    # 不能用裸 \d{4}-\d{2}-\d{2} 兜底：页面上的截图文件名（如 Screenshot 2026-06-08.png）
+    # 会被误当成发布日期，导致 2021 的视频被标成 2026。
     for pat in [
         r'(?:發行|发行)日期.{0,100}?<time[^>]*datetime="((?:19|20)\d{2}-\d{2}-\d{2})',
         r'og:video:release_date["\']\s+content="((?:19|20)\d{2}-\d{2}-\d{2})"',
-        r'(?:20|19)\d{2}-\d{2}-\d{2}',
+        r'"datePublished"\s*:\s*"((?:19|20)\d{2}-\d{2}-\d{2})"',
+        r'"uploadDate"\s*:\s*"((?:19|20)\d{2}-\d{2}-\d{2})"',
+        r'<time[^>]+datetime="((?:19|20)\d{2}-\d{2}-\d{2})"[^>]*>\s*(?:发布|發行|Published)',
     ]:
         m = re.search(pat, html, re.I | re.S)
         if m:
@@ -953,11 +958,26 @@ def resolve_single(page_url, rule, logfn=log, quality="low"):
 
 
 def fetch_item_date(page_url, rule):
-    """请求单个视频详情页提取发行日期和年份，返回 (date_str, year_str)。"""
+    """请求单个视频详情页提取发行日期和年份，返回 (date_str, year_str)。
+
+    KVS（porntrex）详情页只有相对时间（如 "5 years ago"），且页面里混有相关视频的相对时间；
+    必须只取主视频信息区 <div class="item"><span><i class="fa fa-calendar"></i><em class="badge">N years ago
+    这一处，否则会抓到相关视频的年份。
+    """
     client = Client(referer=rule.get("referer", ""), origin=rule.get("origin", ""),
                     extra_headers={"Accept-Language": "zh-CN,zh;q=0.9"}, retries=2)
     r = client.get(page_url)
     html = _text(r)
     d = _date_from(html)
+    adapter = rule.get("adapter", "generic")
+    if adapter == "kvs" and not d:
+        # 主视频发布时间 badge：fa-calendar 后面紧跟的 em.badge
+        m = re.search(r'fa-calendar[^>]*>\s*<em[^>]*>\s*([^<]*(?:ago|前))', html, re.I)
+        if not m:
+            m = re.search(r'<div[^>]*class="[^"]*item[^"]*"[^>]*>\s*<span>\s*<i[^>]*fa-calendar[^>]*>.*?<em[^>]*>\s*([^<]+)', html, re.I | re.S)
+        if m:
+            y = _year_from_relative(m.group(1))
+            if y:
+                return "", y
     y = d[:4] if len(d) >= 4 and d[:4].isdigit() else _year_from_relative(html)
     return d, y
