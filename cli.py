@@ -14,7 +14,7 @@ def main():
     ap.add_argument("url", nargs="?", help="视频页/列表页/演员页/直链网址")
     ap.add_argument("--pages", type=int, default=1, help="列表页数（默认1）")
     ap.add_argument("--workers", type=int, default=32, help="m3u8 分片并发数（默认32）")
-    ap.add_argument("--quality", choices=["low", "high"], default="low", help="码率选择（默认 low）")
+    ap.add_argument("--quality", choices=["low", "mid", "high"], default="low", help="码率选择：low/mid/high（默认 low）")
     ap.add_argument("--outdir", default=VIDEOS_ROOT, help="输出根目录")
     ap.add_argument("--probe", action="store_true", help="只解析不下载")
     ap.add_argument("--browser", choices=["auto", "force", "off"], default=None,

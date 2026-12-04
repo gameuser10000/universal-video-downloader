@@ -11,7 +11,7 @@ import time
 from datetime import datetime, timedelta
 from urllib.parse import urljoin, urlparse, unquote, quote
 
-from engine import Client, log, cdn_variants
+from engine import Client, log, cdn_variants, quality_order
 
 
 def _text(r):
@@ -366,7 +366,7 @@ def _parse_res_score(text, url=""):
 
 
 def _pick_kvs_media(html, base, quality="low"):
-    """从 KVS 详情页提取所有清晰度 mp4，按 quality='low'/'high' 选择最佳流，返回 (url, label)。"""
+    """从 KVS 详情页提取所有清晰度 mp4，按 quality='low'/'mid'/'high' 选择流，返回 (url, label)。"""
     texts = {}
     for m in re.finditer(r"(video_(?:alt_)?url\d*)_text\s*:\s*['\"]([^'\"]+)['\"]", html, re.I):
         texts[m.group(1)] = m.group(2).strip()
@@ -387,15 +387,15 @@ def _pick_kvs_media(html, base, quality="low"):
         cands.append((_parse_res_score(lbl, u), u, lbl))
 
     if cands:
-        cands.sort(key=lambda x: x[0], reverse=(quality == "high"))
-        score, best_u, best_lbl = cands[0]
+        cands.sort(key=lambda x: x[0])  # 分辨率升序
+        score, best_u, best_lbl = cands[quality_order(len(cands), quality)[0]]
         return best_u, best_lbl or ("%dp" % score if score else "")
 
     urls = [u for u in extract_media_urls(html, base) if "preview" not in u.lower()]
     if urls:
         scored = [(_parse_res_score("", u), u) for u in urls]
-        scored.sort(key=lambda x: x[0], reverse=(quality == "high"))
-        s, u = scored[0]
+        scored.sort(key=lambda x: x[0])
+        s, u = scored[quality_order(len(scored), quality)[0]]
         return u, ("%dp" % s if s else "")
     return "", ""
 

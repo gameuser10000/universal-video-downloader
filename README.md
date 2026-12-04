@@ -66,6 +66,8 @@ set PY=C:\Users\25034\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\
 - 软件名与卡片标题用衬线体（Georgia / Noto Serif SC），导航与表格用无衬线体，链接/路径/分片数字/日志用等宽字体。
 - 卡片圆角 12px、控件圆角 8px；表格仅保留极细横向分隔线，悬停行浅色反馈。
 - 浅色 / 深色 / 跟随系统三套主题；界面为纯 HTML/CSS/JS，与业务逻辑分离。
+- 画质三档：`Low / Mid / High`（low/mid/high），下载页与索引页均可切换；选流按目标档位优先，
+  不可用时向低、向高回落；CLI 用 `--quality low|mid|high`。
 
 ## 演员索引库：重建 vs 更新
 

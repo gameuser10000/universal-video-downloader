@@ -202,6 +202,21 @@ def valid_m3u(text):
     return bool(text and "#EXTM3U" in text and not text.lstrip().startswith("<"))
 
 
+def quality_rank(quality):
+    """画质档位 -> 序号：low=0 / mid=1 / high=2（未知按 low）。"""
+    return {"low": 0, "mid": 1, "high": 2}.get(str(quality or "").lower(), 0)
+
+
+def quality_order(count, quality):
+    """给定候选数，返回按画质档位的尝试顺序（目标档优先，不可用再向低、向高回落）。"""
+    if count <= 0:
+        return []
+    rank = quality_rank(quality)
+    start = 0 if rank == 0 else (count - 1 if rank == 2 else count // 2)
+    return ([start] + list(range(start - 1, -1, -1)) +
+            list(range(start + 1, count)))
+
+
 def resolve_playlist(body, url, client, cdns=None, quality="low"):
     """master playlist 选流 + 子流回落，返回 (最终URL, m3u文本)。"""
     working = url
@@ -230,12 +245,13 @@ def resolve_playlist(body, url, client, cdns=None, quality="low"):
                         variants.append((bw, urljoin(working, nxt.strip())))
                         break
         if variants:
-            variants.sort(reverse=(quality == "high"))
-            for bw, sub in variants:
+            variants.sort(key=lambda x: x[0])  # 码率升序
+            for idx in quality_order(len(variants), quality):
+                bw, sub = variants[idx]
                 for u in cdn_variants(sub, cdns):
                     r = client.try_get(u, timeout=15)
                     if r and valid_m3u(r.text):
-                        log("  选用码率 %s -> %s" % (bw, u))
+                        log("  选用码率 %s (%s) -> %s" % (bw, quality, u))
                         return u, r.text
     return working, body
 
