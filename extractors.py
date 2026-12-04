@@ -108,7 +108,13 @@ def _abs(u, base):
 def _uniq(seq):
     seen, out = set(), []
     for u in seq:
-        if u and u not in seen and re.search(r"\.(?:m3u8|mp4|mkv|webm|ts)(?:\?|$)", u, re.I):
+        if not u or u in seen:
+            continue
+        low = u.lower()
+        # 排除磁力/种子伪直链（站点用 magnet: 冒充 mp4 链接，下载必然失败）
+        if low.startswith("magnet:") or "magnet:?" in low or "btih" in low or "keepshare" in low:
+            continue
+        if re.search(r"\.(?:m3u8|mp4|mkv|webm|ts)(?:\?|$)", u, re.I):
             seen.add(u)
             out.append(u)
     return out
@@ -174,7 +180,8 @@ def extract_media_urls(html, base):
         try:
             dec = _unpack(seg)
             for mm in re.finditer(r"https?://[^\s'\";]+\.m3u8[^\s'\";]*", dec):
-                found.append(mm.group(0).replace("\\/", "/"))
+                u = mm.group(0).replace("\\/", "/").rstrip("\\'\"")
+                found.append(u)
         except Exception:
             pass
 
@@ -191,15 +198,22 @@ def _to36(n):
 
 
 def _unpack(seg):
+    """解 dean Edwards packed JS：一次性替换 token，避免迭代替换互相污染。"""
     m = re.search(r"\}\('(.*?)',(\d+),(\d+),'(.*?)'\.split\('\|'\),0,\{\}\)\)", seg, re.S)
     if not m:
         return ""
     packed, a, words = m.group(1), int(m.group(2)), m.group(4).split("|")
-    pairs = [(_to36(i), words[i]) for i in range(len(words)) if words[i]]
-    pairs.sort(key=lambda x: -len(x[0]))
-    for tok, w in pairs:
-        packed = re.sub(r"\b" + re.escape(tok) + r"\b", lambda _: w, packed)
-    return packed
+    # 构建 token -> 词 映射（跳过空词与越界），一次性替换
+    mapping = {}
+    for i, w in enumerate(words):
+        if not w:
+            continue
+        tok = _to36(i)
+        mapping[tok] = w
+    if not mapping:
+        return ""
+    pattern = re.compile(r"\b(" + "|".join(re.escape(t) for t in sorted(mapping, key=len, reverse=True)) + r")\b")
+    return pattern.sub(lambda mm: mapping.get(mm.group(0), mm.group(0)), packed)
 
 
 def generic_extract(client, url, rule, kind, pages=1, logfn=log):

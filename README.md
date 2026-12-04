@@ -99,6 +99,13 @@ set PY=C:\Users\25034\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\
 - 每次「补全年份 / 全部补年份」会先自动校正存量数据中有真实日期但年份不符的条目。
 - 年份插值仅用于既无真实日期也无相对时间的条目。
 
+## MissAV 解析修复
+
+- MissAV 详情页的 m3u8 藏在 packed JS 里，解包用一次性 token 替换（避免旧版迭代替换互相污染，
+  导致大量视频报"未提取到 m3u8"）；解包后清理 URL 尾部反斜杠再入库。
+- 站点把磁力/种子链接（`magnet:?xt=urn:btih`、keepshare）伪装成 mp4 直链的，自动识别并跳过，
+  不再重试 4 次后报"返回 HTML 非视频"。这类资源本工具不支持（仅 m3u8/mp4 直链）。
+
 ## 无内置规则也能识别（自动指纹）
 
 - 内置规则与 `sites.json` 都未命中时，软件会访问目标页面，按 HTML 特征自动判断站点程序类型：

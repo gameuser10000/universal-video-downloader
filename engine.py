@@ -518,6 +518,10 @@ def download_direct(url, path, referer="", origin="", workers=1, size_check=True
 
     on_path_change(new_path) 可选：换盘后回调，供调用方更新索引中的路径。
     """
+    low = (url or "").lower()
+    if low.startswith("magnet:") or "magnet:?" in low or "btih" in low or "keepshare" in low:
+        logfn("  跳过磁力/种子伪直链（本工具仅支持 m3u8/mp4 直链）: %s" % url[:80])
+        return False
     client = Client(referer=referer, origin=origin)
     part_path = path + ".part"
     last_err = ""
