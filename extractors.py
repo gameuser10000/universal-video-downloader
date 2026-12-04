@@ -7,6 +7,7 @@
 """
 import re
 import json
+import time
 from datetime import datetime, timedelta
 from urllib.parse import urljoin, urlparse, unquote, quote
 
@@ -840,13 +841,24 @@ def collect_listing_items(url, rule, max_pages=0, logfn=log, cancel_event=None, 
                 break
             cur_url = nxt
         visited_pages.add(cur_url)
-        try:
-            r = client.get(cur_url)
-            html = _text(r)
-        except Exception as e:
+        # 单页请求失败不立刻当末尾：重试若干次（可能偶发 403/网络抖动），
+        # 旧版遇一次失败就 break，导致 missav 这类站点索引在半路（如第80页）被截断。
+        html = ""
+        last_err = None
+        for attempt in range(4):
+            try:
+                r = client.get(cur_url)
+                html = _text(r)
+                last_err = None
+                break
+            except Exception as e:
+                last_err = e
+                logfn("  [索引] 第 %d 页读取失败(%d/4): %s，重试..." % (pg, attempt + 1, str(e)[:50]))
+                time.sleep(1.0 * (attempt + 1))
+        if last_err is not None:
             if pg == 1:
-                raise
-            logfn("  [索引] 第 %d 页已到末尾 (%s)" % (pg, str(e)[:60]))
+                raise last_err
+            logfn("  [索引] 第 %d 页连续失败，判定末尾" % pg)
             break
 
         last_html = html
@@ -872,6 +884,19 @@ def collect_listing_items(url, rule, max_pages=0, logfn=log, cancel_event=None, 
         else:
             cards = _extract_page_cards(html, cur_url, rule, adapter)
 
+        # 解析到 0 卡片但页面疑似 challenge/异常 → 再试一次，避免被 CF 拦截页截断
+        if not cards and pg > 1 and not total_pages:
+            for attempt in range(2):
+                time.sleep(1.0 * (attempt + 1))
+                try:
+                    r = client.get(cur_url)
+                    html = _text(r)
+                    cards = _extract_page_cards(html, cur_url, rule, adapter)
+                    if cards:
+                        break
+                except Exception:
+                    pass
+
         added = 0
         for it in cards:
             if it["page_url"] not in seen:
@@ -882,7 +907,13 @@ def collect_listing_items(url, rule, max_pages=0, logfn=log, cancel_event=None, 
         logfn("  [索引] 第 %s 页新增 %d 条（累计 %d）" % (pg_str, added, len(all_items)))
         notify(pg, total_pages, len(all_items))
         if added == 0:
-            break
+            # 只有确认已到已知末页才停；否则若还有下一页链接就继续，防止偶发空页截断
+            if total_pages and pg >= total_pages:
+                break
+            if not re.search(r'rel=["\']next["\']', html, re.I):
+                break
+            logfn("  [索引] 第 %d 页解析到 0 条但仍有下一页，继续..." % pg)
+            continue
         if total_pages and pg >= total_pages:
             # 再看当前页有没有显式 rel=next 指向更大页码，没有就精确结束
             if not re.search(r'rel=["\']next["\']', html, re.I):
