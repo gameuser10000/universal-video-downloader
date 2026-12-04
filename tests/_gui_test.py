@@ -24,7 +24,7 @@ html_path = gui._resource_path("web_ui.html")
 assert os.path.isfile(html_path), "web_ui.html missing"
 with open(html_path, encoding="utf-8") as f:
     txt = f.read()
-assert "backdrop-filter" in txt and "bento-card" in txt
+assert "bento-card" in txt and "--font-serif" in txt and "#FAF9F5" in txt and "#D97757" in txt
 
 # 验证 poll_state
 st = api.poll_state(0)
