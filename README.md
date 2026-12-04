@@ -105,6 +105,8 @@ set PY=C:\Users\25034\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\
   导致大量视频报"未提取到 m3u8"）；解包后清理 URL 尾部反斜杠再入库。
 - 站点把磁力/种子链接（`magnet:?xt=urn:btih`、keepshare）伪装成 mp4 直链的，自动识别并跳过，
   不再重试 4 次后报"返回 HTML 非视频"。这类资源本工具不支持（仅 m3u8/mp4 直链）。
+- MissAV 详情页解析**直接优先走浏览器通道**（带 3 次重试），不再先发必然被 CF 拦截的普通 HTTP
+  请求，从源头消除"解析异常: HTTP 403"。
 
 ## 无内置规则也能识别（自动指纹）
 

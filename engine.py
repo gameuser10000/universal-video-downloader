@@ -299,6 +299,26 @@ def valid_m3u(text):
     return bool(text and "#EXTM3U" in text and not text.lstrip().startswith("<"))
 
 
+def fetch_page_via_browser(url, referer="", tries=2, logfn=None):
+    """直接用浏览器通道抓页面（绕过 HTTP 层），失败返回 None。
+
+    供 CF 站点的详情页解析使用：普通 HTTP 已被证明会 403 时才调用，
+    避免先吃一次必失败的 403；多轮重试应对浏览器 Worker 偶发限流。
+    """
+    if cf_bypass is None or not cf_bypass.enabled():
+        return None
+    for i in range(1, max(1, tries) + 1):
+        try:
+            r = cf_bypass.fetch_html(url, referer=referer)
+            if r is not None and r.text:
+                return r
+        except Exception:
+            pass
+        if i < tries:
+            time.sleep(1.0 * i)
+    return None
+
+
 def quality_rank(quality):
     """画质档位 -> 序号：low=0 / mid=1 / high=2（未知按 low）。"""
     return {"low": 0, "mid": 1, "high": 2}.get(str(quality or "").lower(), 0)

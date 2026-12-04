@@ -11,7 +11,7 @@ import time
 from datetime import datetime, timedelta
 from urllib.parse import urljoin, urlparse, unquote, quote
 
-from engine import Client, log, cdn_variants, quality_order
+from engine import Client, log, cdn_variants, quality_order, fetch_page_via_browser
 
 
 def _text(r):
@@ -948,6 +948,22 @@ def resolve_single(page_url, rule, logfn=log, quality="low"):
     client = Client(referer=rule.get("referer", ""), origin=rule.get("origin", ""),
                     extra_headers={"Accept-Language": "zh-CN,zh;q=0.9"})
     adapter = rule.get("adapter", "generic")
+
+    # MissAV：普通 HTTP 几乎必被 CF 拦截，直接走浏览器通道抓页面（带重试）
+    if adapter == "missav":
+        br = fetch_page_via_browser(page_url, referer=rule.get("referer", ""), tries=3)
+        if br is not None:
+            urls = extract_media_urls(br.text, page_url)
+            if urls:
+                return {
+                    "title": _title_from(br.text, unquote(urlparse(page_url).path.split("/")[-1]) or "video"),
+                    "page_url": page_url,
+                    "media_url": urls[0],
+                    "cover": "",
+                    "date": _date_from(br.text),
+                    "site": rule["site"],
+                }
+
     fn = ADAPTERS.get(adapter, generic_extract)
     if adapter == "kvs":
         items = fn(client, page_url, rule, "detail", pages=1, logfn=logfn, quality=quality)
