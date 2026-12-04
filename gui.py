@@ -645,6 +645,10 @@ class BackendAPI:
     def start_download_index(self, index_id, year_filter, quality, workers_str, outdir, only_failed):
         if self.idx_busy:
             return {"error": "已有索引任务运行中"}
+        # 下载优先：预热占用同一个浏览器 Worker，先暂停预热避免下载排队卡住
+        if self.warm_busy:
+            self.warm_cancel.set()
+            self._emit_log("[调度] 开始下载，已暂停后台预热（可稍后手动继续）")
         try:
             workers = max(1, min(64, int(workers_str or 32)))
         except ValueError:
@@ -837,22 +841,27 @@ class BackendAPI:
 
 
 def _acquire_single_instance():
-    """Windows 命名互斥体：只允许一个下载器实例，杜绝双开写同一索引文件。"""
+    """Windows 命名互斥体：只允许一个下载器实例，杜绝双开写同一索引文件。
+
+    只用 ctypes 基础类型（不依赖 wintypes），避免打包后导入失败导致限制失效。
+    """
     try:
         import ctypes
-        from ctypes import wintypes
         kernel32 = ctypes.windll.kernel32
-        kernel32.CreateMutexW.argtypes = [wintypes.LPCWSTR, wintypes.BOOL, wintypes.LPCWSTR]
-        kernel32.CreateMutexW.restype = wintypes.HANDLE
-        kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
-        kernel32.WaitForSingleObject.restype = wintypes.DWORD
-        mutex = kernel32.CreateMutexW(None, False, "Local\\UniversalVideoDownloader_SingleInstance")
+        CreateMutexW = kernel32.CreateMutexW
+        CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+        CreateMutexW.restype = ctypes.c_void_p
+        WaitForSingleObject = kernel32.WaitForSingleObject
+        WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        WaitForSingleObject.restype = ctypes.c_uint32
+        CloseHandle = kernel32.CloseHandle
+        CloseHandle.argtypes = [ctypes.c_void_p]
+        mutex = CreateMutexW(None, False, "Local\\UniversalVideoDownloader_SingleInstance")
         if not mutex:
             return None
-        WAIT_OBJECT_0 = 0
-        if kernel32.WaitForSingleObject(mutex, 0) == WAIT_OBJECT_0:
+        if WaitForSingleObject(mutex, 0) == 0:  # WAIT_OBJECT_0
             return mutex  # 不释放：句柄随进程存活，进程退出后系统自动释放
-        kernel32.CloseHandle(mutex)
+        CloseHandle(mutex)
         return None
     except Exception:
         return "unsupported"  # 非 Windows / API 不可用时跳过限制

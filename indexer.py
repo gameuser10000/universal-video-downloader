@@ -381,8 +381,11 @@ def download_index(index_id, outdir=None, seg_workers=32, quality="low",
                         it["quality_label"] = resolved["quality_label"]
                     if resolved.get("title") and (not it.get("title") or it["title"] == "video"):
                         it["title"] = resolved["title"]
-                    if resolved.get("date") and not it.get("date"):
+                    if resolved.get("date"):
                         it["date"] = resolved["date"]
+                        # 真实日期优先于插值/相对时间猜的 year（避免 2026 视频被标成 2021）
+                        if resolved["date"][:4].isdigit():
+                            it["year"] = resolved["date"][:4]
                     path = out_path(it, outdir=outdir, mode="author")
 
             if not media_url:
@@ -465,6 +468,18 @@ def fill_index_dates(index_id, logfn=log, cancel_event=None, eventfn=None, max_w
         raise ValueError("索引不存在: " + str(index_id))
     actor = data.get("actor", "actor")
     items = data.get("items", [])
+
+    # 存量修复：有真实完整日期的条目，year 必须以日期为准（修掉插值把 2026 标成 2021 的旧数据）
+    repaired = 0
+    for it in items:
+        d = str(it.get("date") or "")
+        if len(d) >= 10 and d[:4].isdigit() and str(it.get("year")) != d[:4]:
+            it["year"] = d[:4]
+            repaired += 1
+    if repaired:
+        logfn("  [年份校正] 依据真实日期修正 %d 条年份" % repaired)
+        save_index(data)
+
     n = len(items)
     if n == 0:
         if eventfn:
@@ -874,10 +889,10 @@ def _patch_index_media(index_id, updates):
                 it["quality_label"] = info["quality_label"]
             if info.get("title") and (not it.get("title") or it["title"] == "video"):
                 it["title"] = info["title"]
-            if info.get("date") and not it.get("date"):
+            if info.get("date"):
                 it["date"] = info["date"]
-                if not it.get("year") and len(info["date"]) >= 4 and info["date"][:4].isdigit():
-                    it["year"] = info["date"][:4]
+                if len(info["date"]) >= 4 and info["date"][:4].isdigit():
+                    it["year"] = info["date"][:4]  # 真实日期优先修正年份
             n += 1
         if n:
             data["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
