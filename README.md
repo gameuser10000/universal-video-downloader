@@ -62,6 +62,7 @@ set PY=C:\Users\25034\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\
 ## Liquid Glass 界面
 
 - Apple HIG 风格：`blur(24px) saturate(180%)` 高透玻璃、镜面渐变倒角描边、多层弥散阴影与同心大圆角。
+- 极简黑白配色：全部色彩为黑/白/灰阶，无彩色强调色与霓虹光晕；状态用明暗与字重区分。
 - 浅色 / 深色 / 跟随系统三套主题，玻璃根据背景自动保持文字对比度。
 - 导航胶囊、按钮、列表与页面切换使用 Spring 弹簧曲线；指针移动时有轻微局部折射微光，支持减少动态效果设置。
 - 界面仅使用 HTML/CSS/JS，业务逻辑与界面样式分离。
