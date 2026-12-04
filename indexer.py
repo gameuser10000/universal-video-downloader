@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from urllib.parse import urlparse, unquote
 
-from core import out_path
+from core import out_path, match_site_smart
 from engine import (
     VIDEOS_ROOT, app_dir, safe_name, log,
     already_done, download_m3u8, download_direct,
@@ -172,7 +172,7 @@ def build_or_update_index(source_url, actor_name="", max_pages=0,
         已下载状态/日期/媒体地址；适合"重新建索引"——旧库是半截时不会被卡住。
     返回 (index_data, added_count)。
     """
-    rule, norm_url = match_site(source_url)
+    rule, norm_url, _detected = match_site_smart(source_url, logfn=logfn)
     logfn("建立索引: %s (站点=%s, 适配器=%s, 最大页数=%s)" % (
         norm_url, rule["site"], rule.get("adapter", "generic"),
         "全部" if not max_pages else str(max_pages),

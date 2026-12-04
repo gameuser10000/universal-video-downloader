@@ -99,6 +99,43 @@ def match_site(url):
     return dict(GENERIC), u
 
 
+def detect_adapter_by_html(html, url=""):
+    """根据页面 HTML 特征自动识别站点程序类型（无内置规则时的兜底指纹）。
+
+    返回 (adapter, confidence, reason)。confidence >= 2 视为较可靠。
+    只做字符串特征判断，不依赖网络，任何站点都能调用。
+    """
+    if not html:
+        return "generic", 0, "空页面"
+    s = html.lower()
+
+    # 苹果CMS：player_aaaa / api.php/vod / vod_detail
+    if "player_aaaa" in s or "api.php/vod" in s or "vod_detail" in s or "vod-detail" in s:
+        return "maccms", 3, "检测到 player_aaaa / 苹果CMS API 特征"
+
+    # KVS：video_<n>_url / data-item-id / list_videos 分页 / /video/NNN
+    if re.search(r"video_(?:alt_)?url\d*\s*:", html, re.I) or \
+       "data-item-id=" in s or "list_videos" in s or "function=get_block" in s:
+        if re.search(r"/video/\d+", s) or "kvs" in s or "ptx" in s:
+            return "kvs", 3, "检测到 KVS 视频变量/分页特征"
+        return "kvs", 2, "检测到 KVS 分页特征"
+
+    # WordPress / Vidorev：wp-content + /info-N.html 或 video_url
+    if "wp-content" in s and ("info-" in s or "video_url" in s or "vidorev" in s):
+        return "wordpress", 3, "检测到 WordPress / Vidorev 特征"
+    if "wp-content" in s and re.search(r"/info-\d+\.html", s):
+        return "wordpress", 2, "检测到 WordPress 特征"
+
+    # missav：packed JS eval + surrit CDN / missav 标识
+    if "surrit" in s or ("eval(function(p,a,c,k,e,d)" in s and "m3u8" in s):
+        return "missav", 3, "检测到 packed JS / surrit CDN 特征"
+
+    # 通用兜底特征
+    if re.search(r"<video[^>]+src=", html, re.I) or ".m3u8" in s or ".mp4" in s:
+        return "generic", 1, "仅检测到通用 video/m3u8/mp4 标签"
+    return "generic", 0, "未匹配到已知程序特征"
+
+
 def classify(url, rule):
     """判定网址类型：direct / detail / list / actress / model / search / unknown。"""
     u = normalize_url(url)

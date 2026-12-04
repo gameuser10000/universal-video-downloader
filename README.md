@@ -99,6 +99,16 @@ set PY=C:\Users\25034\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\
 - 每次「补全年份 / 全部补年份」会先自动校正存量数据中有真实日期但年份不符的条目。
 - 年份插值仅用于既无真实日期也无相对时间的条目。
 
+## 无内置规则也能识别（自动指纹）
+
+- 内置规则与 `sites.json` 都未命中时，软件会访问目标页面，按 HTML 特征自动判断站点程序类型：
+  - `player_aaaa` / 苹果CMS API → maccms
+  - `video_N_url` / KVS 分页 → kvs
+  - `wp-content` + `/info-N.html` → wordpress
+  - packed JS + surrit CDN → missav
+- 识别成功后动态生成适配器规则（referer/origin 用当前域名），按对应程序解析；识别不出来则回退 generic。
+- 「识别站点」按钮与下载/建库都会走这套智能识别；日志显示 `[自动识别] 域名 -> 适配器 (置信度)`。
+
 ## 工作流程
 
 ```

@@ -6,9 +6,50 @@ import re
 import sys
 from urllib.parse import urlparse
 
-from engine import VIDEOS_ROOT, safe_name, log, download_m3u8, download_direct, already_done
-from registry import match_site, classify, normalize_url
-from extractors import resolve
+from engine import VIDEOS_ROOT, safe_name, log, download_m3u8, download_direct, already_done, Client
+from registry import match_site, classify, normalize_url, detect_adapter_by_html
+from extractors import resolve, _text
+
+
+def match_site_smart(url, logfn=log, probe=True):
+    """先按内置/sites.json 规则匹配；未命中时抓页面做特征指纹，动态生成适配器规则。
+
+    返回 (rule, url, detected) —— detected 为 (adapter, confidence, reason)，
+    命中内置规则时 detected 为 None。
+    """
+    rule, u = match_site(url)
+    if rule.get("adapter") != "generic" or not probe:
+        return rule, u, None
+    # 直链无需探测
+    if re.search(r"\.(m3u8|mp4|mkv|webm|ts)(?:\?|$)", u, re.I):
+        return rule, u, None
+    host = (urlparse(u).hostname or "")
+    if not host:
+        return rule, u, None
+    try:
+        client = Client(referer="https://%s/" % host, origin="https://%s" % host, retries=1)
+        r = client.get(u)
+        html = _text(r)
+    except Exception as e:
+        logfn("  [自动识别] 页面读取失败，使用通用适配器: %s" % str(e)[:60])
+        return rule, u, None
+    adapter, confidence, reason = detect_adapter_by_html(html, u)
+    if adapter == "generic" or confidence < 2:
+        logfn("  [自动识别] %s" % reason)
+        return rule, u, (adapter, confidence, reason)
+    detected = (adapter, confidence, reason)
+    rule = {
+        "site": host,
+        "domain": re.escape(host),
+        "adapter": adapter,
+        "referer": "https://%s/" % host,
+        "origin": "https://%s" % host,
+        "cdns": [],
+        "note": "自动识别: %s" % reason,
+        "patterns": {},
+    }
+    logfn("  [自动识别] %s -> 适配器 %s (置信度 %d): %s" % (host, adapter, confidence, reason))
+    return rule, u, detected
 
 
 def out_path(item, outdir=None, mode="site"):
@@ -72,7 +113,7 @@ def run(url, pages=1, seg_workers=32, quality="low", outdir=None, probe=False, l
         except Exception:
             pass
 
-    rule, url = match_site(url)
+    rule, url, _detected = match_site_smart(url, logfn=logfn)
     kind = classify(url, rule)
     logfn("网址: %s" % url)
     logfn("匹配站点: %s  |  适配器: %s  |  类型: %s" %

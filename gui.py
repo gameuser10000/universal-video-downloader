@@ -10,7 +10,7 @@ from datetime import datetime
 
 import webview
 
-from core import run
+from core import run, match_site_smart
 from engine import VIDEOS_ROOT, app_dir
 from registry import match_site, classify, normalize_url, load_rules
 from indexer import (
@@ -276,7 +276,7 @@ class BackendAPI:
         if not urls:
             return None
         u = urls[0]
-        rule, u = match_site(u)
+        rule, u, detected = match_site_smart(u, logfn=self._emit_log)
         kind = classify(u, rule)
         if not silent:
             self._emit_log("[识别] %s -> %s / %s / %s" % (u, rule["site"], rule.get("adapter"), kind))
@@ -285,6 +285,7 @@ class BackendAPI:
             "adapter": rule.get("adapter", "generic"),
             "kind": kind,
             "note": rule.get("note", ""),
+            "auto_detected": bool(detected and detected[0] != "generic"),
         }
 
     def start_download(self, raw, pages_str, workers_str, quality, outdir, do_download):
