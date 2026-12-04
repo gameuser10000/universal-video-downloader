@@ -109,6 +109,13 @@ set PY=C:\Users\25034\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\
 - 识别成功后动态生成适配器规则（referer/origin 用当前域名），按对应程序解析；识别不出来则回退 generic。
 - 「识别站点」按钮与下载/建库都会走这套智能识别；日志显示 `[自动识别] 域名 -> 适配器 (置信度)`。
 
+## 自动换盘（空间不足）
+
+- 下载前检查目标盘剩余空间，低于阈值（默认 2GB）时自动切换到其他有空间的盘，
+  保持完整目录结构（如 `C:\Users\me\videos\missav\a.mp4` → `D:\Users\me\videos\missav\a.mp4`）。
+- 候选盘优先级：环境变量 `VIDEO_DISKS="D:\\,E:\\"` 指定的目录；未设置则自动枚举本机所有固定盘。
+- 阈值可用 `CF_DISK_MIN_FREE` 设置（字节）。所有盘都不足时保持原路径并提示。
+
 ## 工作流程
 
 ```

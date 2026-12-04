@@ -6,7 +6,7 @@ import re
 import sys
 from urllib.parse import urlparse
 
-from engine import VIDEOS_ROOT, safe_name, log, download_m3u8, download_direct, already_done, Client
+from engine import VIDEOS_ROOT, safe_name, log, download_m3u8, download_direct, already_done, Client, ensure_disk_space
 from registry import match_site, classify, normalize_url, detect_adapter_by_html
 from extractors import resolve, _text
 
@@ -64,8 +64,11 @@ def out_path(item, outdir=None, mode="site"):
         base = os.path.join(outdir or VIDEOS_ROOT, site)
     else:  # site/author
         base = os.path.join(outdir or VIDEOS_ROOT, site, safe_name(item.get("author") or "", 40))
-    os.makedirs(base, exist_ok=True)
-    return os.path.join(base, name)
+    path = os.path.join(base, name)
+    # 当前盘空间不足时自动换到有空间的盘（保持目录结构）
+    path, _switched = ensure_disk_space(path, logfn=log)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    return path
 
 
 def download_item(item, rule, outdir=None, seg_workers=32, quality="low", logfn=log, skip_existing=True):

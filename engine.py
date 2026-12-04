@@ -44,6 +44,83 @@ def safe_name(s, n=90):
     return (re.sub(r'[\\/:*?"<>|\r\n\t]', "_", str(s).strip())[:n]) or "untitled"
 
 
+# ---------------------------------------------------------------------------
+# 磁盘空间自动换盘
+# ---------------------------------------------------------------------------
+def disk_free_bytes(path):
+    """返回 path 所在盘的剩余字节数；失败返回 -1。"""
+    try:
+        import ctypes
+        root = os.path.splitdrive(os.path.abspath(path))[0] + os.sep
+        free = ctypes.c_ulonglong()
+        total = ctypes.c_ulonglong()
+        if ctypes.windll.kernel32.GetDiskFreeSpaceExW(
+                ctypes.c_wchar_p(root), ctypes.byref(free),
+                ctypes.byref(total), ctypes.byref(total)):
+            return int(free.value)
+        return -1
+    except Exception:
+        return -1
+
+
+def fixed_drives():
+    """枚举本机固定磁盘盘符（如 ['C:\\\\', 'D:\\\\']）。"""
+    drives = []
+    try:
+        import ctypes
+        mask = ctypes.windll.kernel32.GetLogicalDrives()
+        for i in range(26):
+            if mask & (1 << i):
+                letter = chr(65 + i)
+                root = letter + ":\\"
+                if ctypes.windll.kernel32.GetDriveTypeW(ctypes.c_wchar_p(root)) == 3:  # DRIVE_FIXED
+                    drives.append(root)
+    except Exception:
+        pass
+    return drives
+
+
+def _configured_disks():
+    raw = os.getenv("VIDEO_DISKS", "").strip()
+    if raw:
+        return [x.strip() for x in raw.split(",") if x.strip()]
+    return None
+
+
+def ensure_disk_space(path, min_free=None, logfn=None):
+    """磁盘剩余不足时自动切换到其他有空间的盘，保持相对目录结构。
+
+    返回 (最终路径, 是否换盘)。候选盘来自 VIDEO_DISKS 环境变量或本机固定盘。
+    需要预估空间时可用 min_free 指定字节数；默认取 CF_DISK_MIN_FREE（默认 2GB）。
+    """
+    try:
+        if min_free is None:
+            min_free = int(os.getenv("CF_DISK_MIN_FREE", str(2 * 1024 ** 3)))
+        free = disk_free_bytes(path)
+        if free < 0 or free >= min_free:
+            return path, False
+        # 计算相对子路径（去掉盘符和根目录）
+        drive, tail = os.path.splitdrive(os.path.abspath(path))
+        rel = tail.lstrip(os.sep)
+        candidates = _configured_disks() or fixed_drives()
+        current_root = (drive + os.sep).lower()
+        for root in candidates:
+            if root.lower() == current_root:
+                continue
+            if disk_free_bytes(root) >= min_free:
+                new_path = os.path.join(root, rel)
+                if logfn:
+                    logfn("  [自动换盘] %s 剩余 %.1fGB 不足 %.1fGB，切换到 %s" % (
+                        current_root.rstrip("\\"), free / 1024 ** 3,
+                        min_free / 1024 ** 3, root.rstrip("\\")))
+                return new_path, True
+        if logfn:
+            logfn("  [自动换盘] 所有磁盘剩余空间均不足（需 %.1fGB）" % (min_free / 1024 ** 3))
+    except Exception:
+        pass
+    return path, False
+
+
 def app_dir():
     """程序目录：打包后为 exe 所在目录，源码运行时为脚本所在目录。"""
     if getattr(sys, "frozen", False):
