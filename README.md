@@ -115,6 +115,9 @@ set PY=C:\Users\25034\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\
   保持完整目录结构（如 `C:\Users\me\videos\missav\a.mp4` → `D:\Users\me\videos\missav\a.mp4`）。
 - 候选盘优先级：环境变量 `VIDEO_DISKS="D:\\,E:\\"` 指定的目录；未设置则自动枚举本机所有固定盘。
 - 阈值可用 `CF_DISK_MIN_FREE` 设置（字节）。所有盘都不足时保持原路径并提示。
+- **下载中途也会换盘**：m3u8 每批分片完成后按剩余量预估空间，不足则把已下载分片迁移到新盘继续；
+  mp4 直链每 100MB 检查一次，不足则迁移 `.part` 续写。换盘后通过回调更新索引里的本地路径，
+  不会下到一半因空间不足中断，也不会记错文件位置。
 
 ## 工作流程
 

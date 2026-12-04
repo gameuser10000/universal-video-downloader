@@ -395,18 +395,24 @@ def download_index(index_id, outdir=None, seg_workers=32, quality="low",
             else:
                 qlbl = it.get("quality_label") or quality
                 logfn("[%d/%d] 下载中 [%s]: %s" % (step, total, qlbl, it.get("title", "")[:50]))
+                path_holder = {"v": path}
+                def _on_path_change(new_path, _h=path_holder, _it=it):
+                    _h["v"] = new_path
+                    _it["local_path"] = new_path
                 if ".m3u8" in media_url.lower():
                     res = download_m3u8(
                         media_url, path, cdns=rule.get("cdns", []),
                         workers=seg_workers, quality=quality,
                         referer=rule.get("referer", ""), origin=rule.get("origin", ""),
+                        on_path_change=_on_path_change,
                     )
                 else:
                     res = download_direct(
                         media_url, path,
                         referer=rule.get("referer", ""), origin=rule.get("origin", ""),
-                        logfn=logfn,
+                        logfn=logfn, on_path_change=_on_path_change,
                     )
+                path = path_holder["v"]  # 换盘后使用最终路径
                 if res:
                     it["status"] = "ok"
                     it["local_path"] = path

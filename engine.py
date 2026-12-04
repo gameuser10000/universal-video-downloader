@@ -87,6 +87,26 @@ def _configured_disks():
     return None
 
 
+def _migrate_path(old, new, logfn=None):
+    """把已下载的临时文件/目录从 old 迁到 new（跨盘复制），返回是否成功。"""
+    try:
+        if not os.path.exists(old):
+            os.makedirs(os.path.dirname(new), exist_ok=True)
+            return True
+        os.makedirs(os.path.dirname(new), exist_ok=True)
+        if os.path.isdir(old):
+            shutil.move(old, new)
+        else:
+            os.replace(old, new) if os.path.splitdrive(old)[0] == os.path.splitdrive(new)[0] else shutil.move(old, new)
+        if logfn:
+            logfn("  [自动换盘] 已迁移已下载数据 -> %s" % new)
+        return True
+    except Exception as e:
+        if logfn:
+            logfn("  [自动换盘] 迁移失败: %s" % str(e)[:80])
+        return False
+
+
 def ensure_disk_space(path, min_free=None, logfn=None):
     """磁盘剩余不足时自动切换到其他有空间的盘，保持相对目录结构。
 
@@ -392,8 +412,11 @@ def remux_to_mp4(ts_path, mp4_path):
     return True
 
 
-def download_m3u8(url, path, cdns=None, workers=32, quality="low", referer="", origin=""):
-    """并发分片下载 m3u8，支持断点（.parts 已存在分片跳过）与 CDN 轮换。"""
+def download_m3u8(url, path, cdns=None, workers=32, quality="low", referer="", origin="", on_path_change=None):
+    """并发分片下载 m3u8，支持断点、CDN 轮换与磁盘空间不足自动换盘。
+
+    on_path_change(new_path) 可选：换盘后回调，供调用方更新索引中的路径。
+    """
     client = Client(referer=referer, origin=origin)
     try:
         body = ""
@@ -418,8 +441,8 @@ def download_m3u8(url, path, cdns=None, workers=32, quality="low", referer="", o
         os.makedirs(tmp, exist_ok=True)
 
         def dl(pair):
-            i, u = pair
-            f = os.path.join(tmp, "%06d.ts" % i)
+            i, u, target_dir = pair
+            f = os.path.join(target_dir, "%06d.ts" % i)
             if os.path.exists(f) and os.path.getsize(f) > 0:
                 return True
             for cu in cdn_variants(u, cdns):
@@ -436,8 +459,32 @@ def download_m3u8(url, path, cdns=None, workers=32, quality="low", referer="", o
             log("    分片%d下载失败" % i)
             return False
 
-        with ThreadPoolExecutor(max_workers=workers) as ex:
-            results = list(ex.map(dl, enumerate(segs)))
+        # 分批下载：每批完成后检查磁盘空间，不足则把已下载分片迁移到新盘继续
+        results = []
+        batch = max(1, workers * 2)
+        for start_i in range(0, len(segs), batch):
+            chunk = [(i, u, tmp) for i, u in enumerate(segs[start_i:start_i + batch], start_i)]
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                results.extend(list(ex.map(dl, chunk)))
+            # 预估剩余分片所需空间：已下分片平均大小 × 剩余分片数
+            try:
+                cached = [os.path.getsize(os.path.join(tmp, f)) for f in os.listdir(tmp)
+                          if f.endswith(".ts") and os.path.getsize(os.path.join(tmp, f)) > 0]
+                avg = sum(cached) / len(cached) if cached else 5 * 1024 ** 2
+                remaining = len(segs) - (start_i + batch)
+                need = int(avg * max(0, remaining) * 1.15) + int(os.getenv("CF_DISK_MIN_FREE", str(2 * 1024 ** 3)))
+                new_path, switched = ensure_disk_space(path, min_free=need, logfn=log)
+                if switched:
+                    new_tmp = new_path + ".parts"
+                    if _migrate_path(tmp, new_tmp, logfn=log):
+                        path, tmp = new_path, new_tmp
+                        if on_path_change:
+                            try:
+                                on_path_change(path)
+                            except Exception:
+                                pass
+            except Exception:
+                pass
         got = sum(1 for x in results if x)
         if got < max(1, int(len(segs) * 0.9)):
             log("  仅 %d/%d 个分片下载成功，判定失败" % (got, len(segs)))
@@ -466,12 +513,31 @@ def download_m3u8(url, path, cdns=None, workers=32, quality="low", referer="", o
         return False
 
 
-def download_direct(url, path, referer="", origin="", workers=1, size_check=True, retries=4, logfn=log):
-    """mp4 直链下载，写临时 .part 文件 + 自动 Range 断点续传重试，完成后原子改名。"""
+def download_direct(url, path, referer="", origin="", workers=1, size_check=True, retries=4, logfn=log, on_path_change=None):
+    """mp4 直链下载，写临时 .part + 断点续传 + 空间不足自动换盘。
+
+    on_path_change(new_path) 可选：换盘后回调，供调用方更新索引中的路径。
+    """
     client = Client(referer=referer, origin=origin)
     part_path = path + ".part"
     last_err = ""
     for attempt in range(1, max(1, retries) + 1):
+        # 每轮开始时按目标大小预检并换盘
+        try:
+            rh = client.s.head(url, headers=client.headers(url), timeout=20, verify=False, allow_redirects=True)
+            need = int(rh.headers.get("Content-Length") or 0) or int(os.getenv("CF_DISK_MIN_FREE", str(2 * 1024 ** 3)))
+            new_path, switched = ensure_disk_space(path, min_free=need, logfn=logfn)
+            if switched:
+                new_part = new_path + ".part"
+                if _migrate_path(part_path, new_part, logfn=logfn):
+                    path, part_path = new_path, new_part
+                    if on_path_change:
+                        try:
+                            on_path_change(path)
+                        except Exception:
+                            pass
+        except Exception:
+            pass
         start = os.path.getsize(part_path) if os.path.exists(part_path) else 0
         headers = {"Range": "bytes=%d-" % start} if start else {}
         try:
@@ -498,10 +564,32 @@ def download_direct(url, path, referer="", origin="", workers=1, size_check=True
             cl = int(r.headers.get("Content-Length") or 0)
             total = (cl + start) if cl else 0
             mode = "ab" if (r.status_code == 206 and start > 0) else "wb"
+            switched_mid = False
+            new_path_mid = path
             with open(part_path, mode) as f:
+                written = 0
                 for chunk in r.iter_content(1024 * 512):
-                    if chunk:
-                        f.write(chunk)
+                    if not chunk:
+                        continue
+                    f.write(chunk)
+                    written += len(chunk)
+                    # 每 100MB 检查一次磁盘空间，不足则关闭当前文件、迁移后重开续写
+                    if written >= 100 * 1024 ** 2:
+                        written = 0
+                        f.flush()
+                        np, sw = ensure_disk_space(path, min_free=int(os.getenv("CF_DISK_MIN_FREE", str(2 * 1024 ** 3))), logfn=logfn)
+                        if sw:
+                            f.close()
+                            new_part = np + ".part"
+                            if _migrate_path(part_path, new_part, logfn=logfn):
+                                path, part_path, switched_mid, new_path_mid = np, new_part, True, np
+                                if on_path_change:
+                                    try:
+                                        on_path_change(path)
+                                    except Exception:
+                                        pass
+                            # 重新打开继续写（追加）
+                            f = open(part_path, "ab")
             got = os.path.getsize(part_path) if os.path.exists(part_path) else 0
             if (got >= total * 0.98) if (size_check and total) else got > 0:
                 os.replace(part_path, path)

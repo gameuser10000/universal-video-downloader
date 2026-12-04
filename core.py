@@ -79,12 +79,18 @@ def download_item(item, rule, outdir=None, seg_workers=32, quality="low", logfn=
     url = item.get("media_url", "")
     if not url:
         return "fail", path
+    path_holder = {"v": path}
+    def _on_change(new_path):
+        path_holder["v"] = new_path
+        item["local_path"] = new_path
     if ".m3u8" in url.lower():
         ok = download_m3u8(url, path, cdns=rule.get("cdns", []), workers=seg_workers,
-                           quality=quality, referer=rule.get("referer", ""), origin=rule.get("origin", ""))
+                           quality=quality, referer=rule.get("referer", ""), origin=rule.get("origin", ""),
+                           on_path_change=_on_change)
     else:
-        ok = download_direct(url, path, referer=rule.get("referer", ""), origin=rule.get("origin", ""))
-    return ("ok" if ok else "fail"), path
+        ok = download_direct(url, path, referer=rule.get("referer", ""), origin=rule.get("origin", ""),
+                             on_path_change=_on_change)
+    return ("ok" if ok else "fail"), path_holder["v"]
 
 
 def run(url, pages=1, seg_workers=32, quality="low", outdir=None, probe=False, logfn=log, eventfn=None,
